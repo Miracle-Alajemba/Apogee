@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AgentWorkspace } from "./components/AgentWorkspace";
+import { LandingView } from "./components/LandingView";
 import { OrbitGauge } from "./components/OrbitGauge";
 import {
   HealthResponse,
@@ -30,8 +31,10 @@ import {
 } from "./types";
 
 type Theme = "dark" | "light";
+type ViewMode = "overview" | "workstation";
 
 export default function App() {
+  const [view, setView] = useState<ViewMode>("overview");
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem("apogee-theme");
     return saved === "light" ? "light" : "dark";
@@ -276,6 +279,21 @@ export default function App() {
           </div>
         </div>
 
+        <nav className="view-switch" aria-label="Workspace navigation">
+          <button
+            className={`view-switch-btn ${view === "overview" ? "active" : ""}`}
+            onClick={() => setView("overview")}
+          >
+            Overview
+          </button>
+          <button
+            className={`view-switch-btn ${view === "workstation" ? "active" : ""}`}
+            onClick={() => setView("workstation")}
+          >
+            Mission Control
+          </button>
+        </nav>
+
         <div className="command-actions">
           {vaultAddress && (
             <div className="vault-pill mono">
@@ -358,8 +376,19 @@ export default function App() {
         </div>
       )}
 
-      {/* 3-COLUMN EXECUTIVE WORKSTATION */}
-      <div className="workstation-grid">
+      {view === "overview" ? (
+        <LandingView
+          health={health}
+          onLaunchWorkstation={() => setView("workstation")}
+          onLaunchAndBootstrap={() => {
+            setView("workstation");
+            handleBootstrap();
+          }}
+          busy={busyAction !== null}
+        />
+      ) : (
+        /* 3-COLUMN EXECUTIVE WORKSTATION */
+        <div className="workstation-grid">
         {/* LEFT COLUMN: On-Chain Policy & Orbit Guardrails */}
         <aside>
           <section className="card">
@@ -597,7 +626,8 @@ export default function App() {
             </section>
           )}
         </aside>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
