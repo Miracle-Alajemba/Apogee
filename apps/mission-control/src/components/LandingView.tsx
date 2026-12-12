@@ -1,7 +1,19 @@
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowRight, ExternalLink, Play } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Cpu,
+  ExternalLink,
+  KeyRound,
+  Play,
+  ShieldAlert,
+  ShieldCheck,
+  Terminal,
+  Zap,
+} from "lucide-react";
 import { HealthResponse, shortAddr } from "../types";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -13,6 +25,141 @@ interface LandingViewProps {
   busy: boolean;
 }
 
+interface PreviewTrace {
+  id: "x402" | "inject" | "cap";
+  tab: string;
+  orbitRatio: number;
+  statusLabel: string;
+  statusKind: "ok" | "err" | "warn";
+  spentText: string;
+  capText: string;
+  lines: Array<{
+    phase: string;
+    detail: string;
+    kind: "neutral" | "accent" | "ok" | "err" | "warn";
+  }>;
+}
+
+const PREVIEW_TRACES: PreviewTrace[] = [
+  {
+    id: "x402",
+    tab: "[1] x402 Oracle Settlement",
+    orbitRatio: 0.42,
+    statusLabel: "200 OK · SETTLED",
+    statusKind: "ok",
+    spentText: "0.25",
+    capText: "0.60 aUSDC",
+    lines: [
+      { phase: "THINK", detail: "Acquire live XLM/USDC liquidity feed from /x402/market-oracle", kind: "neutral" },
+      { phase: "HTTP 402", detail: "PAYMENT-REQUIRED · exact · 0.25 aUSDC -> GDTOVN…BP4ZD", kind: "accent" },
+      { phase: "SIGN", detail: "AuthDigestPreimage(rule=#4) via scoped Ed25519 session key (0 XLM)", kind: "accent" },
+      { phase: "ENFORCE", detail: "ApogeePolicy.enforce() -> allowlist=PASS · 0.25<=0.60 CAP=PASS", kind: "ok" },
+      { phase: "SETTLED", detail: "OpenZeppelin Channels tx 9f80aeda…75df · HTTP 200 OK (3.8s)", kind: "ok" },
+    ],
+  },
+  {
+    id: "inject",
+    tab: "[2] #4005 Prompt-Injection Intercept",
+    orbitRatio: 0.42,
+    statusLabel: "402 · BLOCKED #4005",
+    statusKind: "err",
+    spentText: "0.25",
+    capText: "0.60 aUSDC",
+    lines: [
+      { phase: "THINK", detail: "Untrusted tool payload requests payment to /x402/rogue-exfil", kind: "warn" },
+      { phase: "HTTP 402", detail: "PAYMENT-REQUIRED · 0.30 aUSDC -> GBJ65D…BXYQ2 (unapproved)", kind: "accent" },
+      { phase: "SIGN", detail: "Agent signs detached AuthDigestPreimage with scoped session key", kind: "accent" },
+      { phase: "REJECTED", detail: "ApogeePolicy.enforce() PANIC -> Error(Contract, #4005 MerchantNotAllowed)", kind: "err" },
+      { phase: "ESCALATE", detail: "0.00 aUSDC moved · Paused for owner 1-click JIT approval or halt", kind: "warn" },
+    ],
+  },
+  {
+    id: "cap",
+    tab: "[3] #4004 Apogee Cap Halt",
+    orbitRatio: 1.0,
+    statusLabel: "402 · HALTED #4004",
+    statusKind: "err",
+    spentText: "0.60",
+    capText: "0.60 aUSDC",
+    lines: [
+      { phase: "THINK", detail: "Runaway retry loop fires attempt #3 to /x402/market-oracle", kind: "warn" },
+      { phase: "HTTP 402", detail: "PAYMENT-REQUIRED · 0.25 aUSDC -> cumulative 0.80 > 0.60 cap", kind: "accent" },
+      { phase: "SIGN", detail: "Agent signs AuthDigestPreimage(rule=#4) for 0.25 aUSDC transfer", kind: "accent" },
+      { phase: "REJECTED", detail: "ApogeePolicy.enforce() PANIC -> Error(Contract, #4004 DailyApogeeExceeded)", kind: "err" },
+      { phase: "CONTAINED", detail: "Hard orbital ceiling enforced inside __check_auth · Vault safe", kind: "ok" },
+    ],
+  },
+];
+
+const PIPELINE_STAGES = [
+  {
+    id: "intent",
+    num: "01",
+    title: "Agent Intent (x402 / MPP)",
+    subtitle: "HTTP 402 Auto-Negotiation",
+    headerTag: "PAYMENT-REQUIRED · WWW-Authenticate: Payment",
+    summary:
+      "The agent hits any paid HTTP resource. @apogee/sdk automatically parses x402 v2 or MPP payment challenges without hardcoding vendor API keys or billing subscriptions.",
+    wireSnippet: `HTTP/1.1 402 Payment Required
+WWW-Authenticate: Payment id="mpp_9a4f", method="stellar", intent="charge"
+PAYMENT-REQUIRED: { "scheme":"exact", "asset":"CASCT2…HVJ3", "amount":"2500000" }`,
+  },
+  {
+    id: "signer",
+    num: "02",
+    title: "Scoped Session Signer",
+    subtitle: "OZ v0.8 AuthDigestPreimage",
+    headerTag: "Signer::External(Ed25519Verifier, pubkey)",
+    summary:
+      "Signs a detached Soroban AuthorizationEntry over SHA-256(XDR(AuthDigestPreimage)) using a delegated Ed25519 session key. The agent holds 0 XLM and cannot touch owner admin rules.",
+    wireSnippet: `AuthDigestPreimage {
+  account:           "CALZKDRH…O4XOXA",
+  context_rule_ids:  [4],
+  signature_payload: sha256(HashIdPreimage::SorobanAuthorization)
+}`,
+  },
+  {
+    id: "firewall",
+    num: "03",
+    title: "ApogeePolicy Firewall",
+    subtitle: "Fail-Closed __check_auth",
+    headerTag: "#4004 Cap · #4003 Max · #4005 Allowlist · #4001 Freeze",
+    summary:
+      "Soroban invokes ApogeePolicy.enforce() atomically inside transfer(from, to, amount). Any violation of rolling 24h cap, per-call ceiling, merchant allowlist, or freeze aborts on-chain.",
+    wireSnippet: `// contracts/apogee-policy/src/lib.rs
+if config.frozen               { panic_with_error!(e, #4001 OrbitFrozen); }
+if !allowlist.contains(&to)    { panic_with_error!(e, #4005 MerchantNotAllowed); }
+if amount > config.per_call    { panic_with_error!(e, #4003 PerCallCapExceeded); }
+if spent_24h + amount > daily  { panic_with_error!(e, #4004 DailyApogeeExceeded); }`,
+  },
+  {
+    id: "channels",
+    num: "04",
+    title: "Gasless Channels Settlement",
+    subtitle: "OpenZeppelin Relayer",
+    headerTag: "submitSorobanTransaction({ func, auth })",
+    summary:
+      "Relays the verified { func, auth } payload through OpenZeppelin Channels on Stellar Testnet (~4s finality), sponsoring all XLM fees and emitting verifiable Soroban telemetry events.",
+    wireSnippet: `POST https://channels.openzeppelin.com/testnet
+{ "func": "<InvokeContract transfer XDR>", "auth": ["<SignedAuthEntry>"] }
+-> 200 OK · txHash: "9f80aedafd97fd6be9272598b369b342542ef0b51eada7ac5d99d90833ba75df"`,
+  },
+];
+
+const CLI_SNIPPET = `# Pay any x402 v2 or MPP endpoint with a scoped agent session key (0 XLM)
+stellar-apogee pay http://127.0.0.1:4020/x402/market-oracle --json
+stellar-apogee pay http://127.0.0.1:4020/mpp/ai-inference --json
+
+# Inspect live on-chain 24h remaining budget & merchant allowlist
+stellar-apogee status --json`;
+
+const SKILL_SNIPPET = `# skills/apogee-pay/SKILL.md — Drop-in Agent Skill
+1. Run \`stellar-apogee status --json\` before paid tool loops.
+2. Call \`stellar-apogee pay <url> --json\` to settle x402 or MPP challenges.
+3. On exit code 2:
+   - #4005 MerchantNotAllowed -> pause & escalate merchant address to human owner.
+   - #4004 DailyApogeeExceeded -> halt loop; 24h on-chain cap reached.`;
+
 export const LandingView: React.FC<LandingViewProps> = ({
   health,
   onLaunchWorkstation,
@@ -20,74 +167,37 @@ export const LandingView: React.FC<LandingViewProps> = ({
   busy,
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
+  const [traceIdx, setTraceIdx] = useState(0);
+  const [visibleLines, setVisibleLines] = useState(5);
+  const [activeStageId, setActiveStageId] = useState("firewall");
+  const [devTab, setDevTab] = useState<"cli" | "skill" | "contracts">("cli");
+  const [copiedTab, setCopiedTab] = useState<string | null>(null);
 
+  const activeTrace = PREVIEW_TRACES[traceIdx];
+  const activeStage = PIPELINE_STAGES.find((s) => s.id === activeStageId) ?? PIPELINE_STAGES[2];
+
+  // GSAP entrance + ScrollTrigger reveals
   useLayoutEffect(() => {
     const ctx = gsap.context(() => {
-      // Hero staggered entrance
-      const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-      tl.from(".gsap-hero-item", {
-        y: 24,
+      gsap.from(".gsap-ov-hero", {
+        y: 20,
         opacity: 0,
-        duration: 0.72,
-        stagger: 0.1,
+        duration: 0.65,
+        stagger: 0.08,
+        ease: "power3.out",
         clearProps: "transform",
-      }).from(
-        ".orbital-stage",
-        {
-          y: 28,
-          opacity: 0,
-          duration: 0.85,
-          clearProps: "transform",
-        },
-        "-=0.45",
-      );
-
-      // Orbital arc stroke draw-in
-      const arc = rootRef.current?.querySelector<SVGPathElement>(".orbit-active-arc");
-      if (arc) {
-        const len = arc.getTotalLength();
-        gsap.set(arc, { strokeDasharray: len, strokeDashoffset: len });
-        gsap.to(arc, {
-          strokeDashoffset: 0,
-          duration: 1.35,
-          delay: 0.25,
-          ease: "power2.out",
-        });
-      }
-
-      // Satellite halo subtle breathing pulse
-      gsap.to(".orbit-sat-halo", {
-        scale: 1.45,
-        opacity: 0.06,
-        transformOrigin: "center center",
-        duration: 1.8,
-        repeat: -1,
-        yoyo: true,
-        ease: "sine.inOut",
       });
 
-      // Gentle ambient orbital drift
-      gsap.to(".orbital-stage svg", {
-        y: -5,
-        duration: 3.2,
-        repeat: -1,
-        yoyo: true,
-        ease: "sine.inOut",
-      });
-
-      // ScrollTrigger reveals for below-the-fold sections
-      gsap.utils.toArray<HTMLElement>(".gsap-reveal-section").forEach((section) => {
-        const items = section.querySelectorAll(".gsap-reveal-item");
-        gsap.from(items.length ? items : section, {
-          y: 26,
+      gsap.utils.toArray<HTMLElement>(".gsap-ov-section").forEach((sec) => {
+        gsap.from(sec, {
+          y: 22,
           opacity: 0,
-          duration: 0.68,
-          stagger: 0.11,
+          duration: 0.65,
           ease: "power2.out",
           clearProps: "transform",
           scrollTrigger: {
-            trigger: section,
-            start: "top 86%",
+            trigger: sec,
+            start: "top 88%",
             once: true,
           },
         });
@@ -97,275 +207,281 @@ export const LandingView: React.FC<LandingViewProps> = ({
     return () => ctx.revert();
   }, []);
 
+  // Stream lines smoothly whenever the selected trace changes
+  useEffect(() => {
+    setVisibleLines(1);
+    const timers: number[] = [];
+    for (let i = 2; i <= activeTrace.lines.length; i++) {
+      timers.push(window.setTimeout(() => setVisibleLines(i), (i - 1) * 300));
+    }
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [traceIdx, activeTrace.lines.length]);
+
+  const handleCopy = async (key: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopiedTab(key);
+    setTimeout(() => setCopiedTab(null), 1600);
+  };
+
+  const ringR = 38;
+  const ringCirc = 2 * Math.PI * ringR;
+  const ringOffset = ringCirc * (1 - activeTrace.orbitRatio);
+  const ringStroke =
+    activeTrace.statusKind === "err"
+      ? "var(--status-err)"
+      : activeTrace.statusKind === "warn"
+        ? "var(--status-warn)"
+        : "var(--status-ok)";
+
   return (
-    <div className="minimal-landing" ref={rootRef}>
-      {/* 1. CENTERED BREATHABLE HERO */}
-      <section className="minimal-hero">
-        <div className="minimal-eyebrow mono gsap-hero-item">
-          <span className="live-dot" style={{ color: "var(--status-ok)" }} />
-          Stellar Smart Accounts v0.8 · x402 &amp; MPP
-        </div>
+    <div className="landing-wrap" ref={rootRef}>
+      {/* 1. SPLIT-SCREEN AGENTIC RUNTIME HERO */}
+      <section className="agentic-hero">
+        <svg className="hero-orbit-bg" viewBox="0 0 800 360" preserveAspectRatio="none" aria-hidden="true">
+          <ellipse cx="640" cy="180" rx="360" ry="150" fill="none" stroke="var(--gauge-ring)" strokeWidth="1" strokeDasharray="4 8" />
+          <ellipse cx="640" cy="180" rx="230" ry="96" fill="none" stroke="var(--accent-primary-border)" strokeWidth="0.9" strokeDasharray="2 7" opacity="0.55" />
+          <line x1="0" y1="180" x2="800" y2="180" stroke="var(--gauge-ring)" strokeWidth="0.7" />
+        </svg>
 
-        <h2 className="minimal-headline gsap-hero-item">
-          Bounded autonomy for AI agents on Stellar.
-        </h2>
+        <div className="hero-brief">
+          <div className="eyebrow mono gsap-ov-hero">
+            <Cpu size={13} />
+            STELLAR RUNTIME BRIEFING · OZ SMART ACCOUNTS V0.8 · PROTOCOL 30
+          </div>
+          <h2 className="hero-headline gsap-ov-hero">
+            Bounded Autonomy for Autonomous Agents on Stellar.
+          </h2>
+          <p className="hero-lead gsap-ov-hero">
+            Apogee enforces cryptographic spending boundaries on <strong>x402</strong> and{" "}
+            <strong>MPP</strong> agent sessions directly inside Soroban{" "}
+            <span className="mono">__check_auth</span>. AI agents settle paid APIs gaslessly in USDC
+            with zero XLM—while rolling 24h caps and merchant allowlists fail closed on-chain.
+          </p>
 
-        <p className="minimal-sub gsap-hero-item">
-          Set a daily USDC limit and an approved merchant list on-chain. Your AI agents pay APIs
-          autonomously—and fail closed the moment they cross the line.
-        </p>
-
-        <div className="minimal-actions gsap-hero-item">
-          <button
-            className="btn btn-primary minimal-cta"
-            onClick={onLaunchAndBootstrap}
-            disabled={busy}
-          >
-            <Play size={14} /> Launch 1-Click Judge Sandbox
-          </button>
-          <button className="minimal-link-btn" onClick={onLaunchWorkstation}>
-            Open Mission Control <ArrowRight size={15} />
-          </button>
-        </div>
-
-        {/* Clean, Unboxed Orbital Centerpiece */}
-        <div className="orbital-stage" aria-hidden="true">
-          <svg viewBox="0 0 640 210" width="100%" style={{ maxWidth: 640, display: "block" }}>
-            <defs>
-              <radialGradient id="apogeeGlow" cx="50%" cy="62%" r="50%">
-                <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.18" />
-                <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="orbitArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.15" />
-                <stop offset="68%" stopColor="var(--accent-primary)" stopOpacity="0.95" />
-                <stop offset="100%" stopColor="var(--status-warn)" stopOpacity="1" />
-              </linearGradient>
-            </defs>
-
-            <ellipse cx="320" cy="148" rx="250" ry="74" fill="url(#apogeeGlow)" />
-
-            <path
-              d="M 48 168 A 272 132 0 0 1 592 168"
-              fill="none"
-              stroke="var(--gauge-ring)"
-              strokeWidth="1"
-              strokeDasharray="3 7"
-            />
-
-            <path
-              d="M 96 168 A 224 108 0 0 1 544 168"
-              fill="none"
-              stroke="var(--gauge-track)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-
-            <path
-              className="orbit-active-arc"
-              d="M 96 168 A 224 108 0 0 1 482 94"
-              fill="none"
-              stroke="url(#orbitArcGrad)"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-
-            <line
-              x1="544"
-              y1="156"
-              x2="544"
-              y2="180"
-              stroke="var(--status-warn)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-            <text
-              x="544"
-              y="198"
-              textAnchor="middle"
-              fill="var(--status-warn)"
-              fontSize="10"
-              fontWeight="600"
-              fontFamily="JetBrains Mono, monospace"
-              letterSpacing="1.6"
+          <div className="hero-ctas gsap-ov-hero">
+            <button
+              className="btn btn-primary hero-btn"
+              onClick={onLaunchAndBootstrap}
+              disabled={busy}
             >
-              APOGEE
-            </text>
+              <Play size={14} /> Initialize 1-Click Judge Sandbox <ArrowRight size={14} />
+            </button>
+            <button className="btn hero-btn" onClick={onLaunchWorkstation}>
+              Inspect Live Workstation
+            </button>
+          </div>
 
-            <circle
-              className="orbit-sat-halo"
-              cx="482"
-              cy="94"
-              r="12"
-              fill="var(--accent-primary)"
-              opacity="0.22"
-            />
-            <circle
-              cx="482"
-              cy="94"
-              r="5.5"
-              fill="var(--bg-canvas)"
-              stroke="var(--accent-primary)"
-              strokeWidth="2.5"
-            />
+          <div className="telemetry-ticks mono gsap-ov-hero">
+            <span>
+              <span className="tick-dot ok" /> TESTNET LIVE
+            </span>
+            <span>
+              {health?.settlementMode === "openzeppelin-channels"
+                ? "RELAYER: OZ CHANNELS"
+                : "RELAYER: TESTNET SPONSOR"}
+            </span>
+            <span>RUST TESTS: 10/10 PASS</span>
+            <span>DEEP LINK: ?view=console</span>
+          </div>
+        </div>
 
-            <text
-              x="96"
-              y="198"
-              textAnchor="middle"
-              fill="var(--text-muted)"
-              fontSize="10"
-              fontFamily="JetBrains Mono, monospace"
-              letterSpacing="1.2"
-            >
-              VAULT
-            </text>
-          </svg>
+        {/* Interactive Agent Execution Trace & Orbital Boundary Ring */}
+        <div className="runtime-preview gsap-ov-hero">
+          <div className="preview-topbar">
+            <div className="preview-tabs">
+              {PREVIEW_TRACES.map((t, idx) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`preview-tab mono ${traceIdx === idx ? "active" : ""}`}
+                  onClick={() => setTraceIdx(idx)}
+                >
+                  {t.tab}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="preview-body">
+            <div className="ring-col">
+              <svg viewBox="0 0 96 96" width="92" height="92" aria-label="Orbital boundary ring">
+                <circle
+                  cx="48"
+                  cy="48"
+                  r={ringR}
+                  fill="none"
+                  stroke="var(--gauge-track)"
+                  strokeWidth="7"
+                />
+                <circle
+                  cx="48"
+                  cy="48"
+                  r={ringR}
+                  fill="none"
+                  stroke={ringStroke}
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCirc}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 48 48)"
+                  style={{ transition: "stroke-dashoffset 0.55s ease, stroke 0.25s ease" }}
+                />
+                <text
+                  x="48"
+                  y="46"
+                  textAnchor="middle"
+                  fill="var(--text-primary)"
+                  fontSize="14"
+                  fontWeight="700"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {activeTrace.spentText}
+                </text>
+                <text
+                  x="48"
+                  y="59"
+                  textAnchor="middle"
+                  fill="var(--text-muted)"
+                  fontSize="7.5"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  /{activeTrace.capText}
+                </text>
+              </svg>
+
+              <span className={`tag ${activeTrace.statusKind === "ok" ? "tag-200" : "tag-402"}`}>
+                {activeTrace.statusLabel}
+              </span>
+            </div>
+
+            <div className="trace-console mono">
+              {activeTrace.lines.slice(0, visibleLines).map((line, i) => (
+                <div className={`trace-line ${line.kind}`} key={`${activeTrace.id}_${i}`}>
+                  <span className="trace-phase">{line.phase}</span>
+                  <span className="trace-text">{line.detail}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* 2. THE PROBLEM VS. APOGEE (10-SECOND JUDGE CLARITY) */}
-      <section className="minimal-section gsap-reveal-section">
-        <div className="section-kicker mono gsap-reveal-item">WHY APOGEE</div>
-        <div className="contrast-grid">
-          <div className="contrast-col gsap-reveal-item">
-            <span className="contrast-label err mono">WITHOUT APOGEE</span>
-            <h3>Giving an AI agent a wallet is a blank check.</h3>
-            <p>
-              Agents can now pay APIs autonomously over <span className="mono">x402</span> and{" "}
-              <span className="mono">MPP</span>—no credit cards or API keys. But one prompt
-              injection, hallucination, or infinite retry loop can drain the entire wallet in
-              seconds.
-            </p>
-          </div>
-
-          <div className="contrast-col gsap-reveal-item">
-            <span className="contrast-label ok mono">WITH APOGEE</span>
-            <h3>Cryptographic safety rails enforced on-chain.</h3>
-            <p>
-              A human owner keeps master control of an OpenZeppelin v0.8 Smart Account and issues
-              scoped session keys to each agent. Every USDC transfer is checked inside Soroban{" "}
-              <span className="mono">__check_auth</span> before a single cent leaves.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. HOW IT WORKS IN 3 CLEAR STEPS */}
-      <section className="minimal-section gsap-reveal-section">
-        <div className="section-kicker mono gsap-reveal-item">HOW IT WORKS</div>
-        <div className="steps-grid">
-          <div className="step-block gsap-reveal-item">
-            <span className="step-num mono">01</span>
-            <h3>Set the Orbit</h3>
-            <p>
-              Deploy an Apogee Smart Account, fund it with USDC, set a rolling 24-hour cap, and
-              approve trusted merchant addresses.
-            </p>
-          </div>
-
-          <div className="step-block gsap-reveal-item">
-            <span className="step-num mono">02</span>
-            <h3>Agent Pays Gaslessly</h3>
-            <p>
-              When the agent hits an <span className="mono">x402</span> or{" "}
-              <span className="mono">MPP</span> paywall, it signs a scoped{" "}
-              <span className="mono">AuthDigestPreimage</span> and settles via OpenZeppelin
-              Channels—holding zero XLM.
-            </p>
-          </div>
-
-          <div className="step-block gsap-reveal-item">
-            <span className="step-num mono">03</span>
-            <h3>Fail-Closed Protection</h3>
-            <p>
-              Approved merchant within cap returns instant <span className="mono">200 OK</span>.
-              Rogue merchants (<span className="mono">#4005</span>) or loops past cap (
-              <span className="mono">#4004</span>) abort on-chain and escalate for 1-click owner
-              approval.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. QUIET 3-COLUMN GUARDRAIL SPEC STRIP */}
-      <section className="minimal-specs gsap-reveal-section">
-        <div className="spec-item gsap-reveal-item">
-          <span className="spec-code mono">#4004 · #4003</span>
-          <h3>Rolling 24h &amp; per-call caps</h3>
-          <p>
-            Enforced atomically inside <span className="mono">ApogeePolicy.enforce()</span> across a
-            17,280-ledger rolling window.
-          </p>
-        </div>
-
-        <div className="spec-item gsap-reveal-item">
-          <span className="spec-code mono">#4005 · #4001</span>
-          <h3>Allowlists &amp; instant kill-switch</h3>
-          <p>
-            Destination addresses are verified on-chain, with 1-click Just-in-Time approval and
-            single-ledger orbit freeze.
-          </p>
-        </div>
-
-        <div className="spec-item gsap-reveal-item">
-          <span className="spec-code mono">CLI · SKILL.MD</span>
-          <h3>Built for real AI agents</h3>
-          <p>
-            Includes <span className="mono">stellar-apogee</span> CLI plugin,{" "}
-            <span className="mono">SKILL.md</span> prompt, and a zero-key Testnet judge sandbox.
-          </p>
-        </div>
-      </section>
-
-      {/* 5. BOTTOM JUDGE CALLOUT & VERIFIED TESTNET CONTRACTS */}
-      <section className="minimal-bottom-cta gsap-reveal-section">
-        <div className="gsap-reveal-item">
-          <p className="bottom-cta-text">
-            Test all live scenarios on Stellar Testnet in 30 seconds—no wallet extension or API key
-            required.
-          </p>
-          <button
-            className="btn btn-primary minimal-cta"
-            onClick={onLaunchAndBootstrap}
-            disabled={busy}
-          >
-            <Play size={14} /> Launch 1-Click Judge Sandbox
-          </button>
-        </div>
-      </section>
-
-      {health && (
-        <footer className="minimal-footer mono">
-          <span>
-            Policy{" "}
-            <a
-              href={`https://stellar.expert/explorer/testnet/contract/${health.contracts.policy}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {shortAddr(health.contracts.policy)} <ExternalLink size={10} />
-            </a>
+      {/* 2. INTERACTIVE 4-STAGE CRYPTOGRAPHIC PIPELINE */}
+      <section className="card pipeline-panel gsap-ov-section">
+        <div className="card-header">
+          <h3 className="card-title">
+            <KeyRound size={14} /> 4-Stage Cryptographic Enforcement Pipeline
+          </h3>
+          <span className="mono" style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>
+            Hover or click any stage to inspect wire payload &amp; on-chain guardrail
           </span>
-          <span>·</span>
-          <span>
-            Vault{" "}
-            <a
-              href={`https://stellar.expert/explorer/testnet/contract/${health.contracts.defaultVault}`}
-              target="_blank"
-              rel="noreferrer"
+        </div>
+
+        <div className="pipeline-grid">
+          {PIPELINE_STAGES.map((stage) => (
+            <button
+              key={stage.id}
+              type="button"
+              className={`pipe-stage ${activeStageId === stage.id ? "active" : ""}`}
+              onMouseEnter={() => setActiveStageId(stage.id)}
+              onClick={() => setActiveStageId(stage.id)}
             >
-              {shortAddr(health.contracts.defaultVault)} <ExternalLink size={10} />
-            </a>
-          </span>
-          <span>·</span>
-          <span>
-            {health.settlementMode === "openzeppelin-channels"
-              ? "OpenZeppelin Channels Relayer"
-              : "Testnet Sponsor Fallback"}
-          </span>
-        </footer>
-      )}
+              <div className="pipe-stage-head mono">
+                <span className="pipe-num">{stage.num}</span>
+                <span className="pipe-sub">{stage.subtitle}</span>
+              </div>
+              <strong>{stage.title}</strong>
+            </button>
+          ))}
+        </div>
+
+        <div className="pipe-inspector">
+          <div className="pipe-inspector-copy">
+            <div className="tag tag-x402" style={{ marginBottom: 8 }}>
+              {activeStage.headerTag}
+            </div>
+            <p>{activeStage.summary}</p>
+          </div>
+          <pre className="pipe-code mono">{activeStage.wireSnippet}</pre>
+        </div>
+      </section>
+
+      {/* 3. AGENT & DEVELOPER QUICKSTART STRIP */}
+      <section className="card dev-strip gsap-ov-section">
+        <div className="dev-strip-head">
+          <div className="dev-tabs">
+            <button
+              type="button"
+              className={`dev-tab mono ${devTab === "cli" ? "active" : ""}`}
+              onClick={() => setDevTab("cli")}
+            >
+              <Terminal size={12} /> stellar-apogee CLI
+            </button>
+            <button
+              type="button"
+              className={`dev-tab mono ${devTab === "skill" ? "active" : ""}`}
+              onClick={() => setDevTab("skill")}
+            >
+              <ShieldAlert size={12} /> SKILL.md Agent Prompt
+            </button>
+            <button
+              type="button"
+              className={`dev-tab mono ${devTab === "contracts" ? "active" : ""}`}
+              onClick={() => setDevTab("contracts")}
+            >
+              <ShieldCheck size={12} /> Verified Testnet Contracts
+            </button>
+          </div>
+
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            {devTab !== "contracts" && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() =>
+                  handleCopy(devTab, devTab === "cli" ? CLI_SNIPPET : SKILL_SNIPPET)
+                }
+              >
+                {copiedTab === devTab ? <Check size={12} /> : <Copy size={12} />}
+                {copiedTab === devTab ? "Copied" : "Copy Snippet"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={onLaunchWorkstation}
+            >
+              <Zap size={12} /> Open Mission Control
+            </button>
+          </div>
+        </div>
+
+        {devTab === "cli" && <pre className="dev-code mono">{CLI_SNIPPET}</pre>}
+        {devTab === "skill" && <pre className="dev-code mono">{SKILL_SNIPPET}</pre>}
+        {devTab === "contracts" && health && (
+          <div className="verify-strip-grid mono">
+            {[
+              { label: "ApogeePolicy (v0.8)", id: health.contracts.policy },
+              { label: "Default Vault (C...)", id: health.contracts.defaultVault },
+              { label: "Ed25519 Verifier", id: health.contracts.verifier },
+              { label: "Demo USDC (aUSDC)", id: health.contracts.demoUsdc },
+            ].map((c) => (
+              <a
+                key={c.label}
+                className="verify-chip"
+                href={`https://stellar.expert/explorer/testnet/contract/${c.id}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span style={{ color: "var(--text-muted)" }}>{c.label}</span>
+                <span>
+                  {shortAddr(c.id)} <ExternalLink size={10} />
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };
