@@ -1,0 +1,20 @@
+[package]
+name = "apogee-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+stellar-accounts = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+ed25519-dalek = { workspace = true }
+apogee-account = { path = "../apogee-account" }
+ed25519-verifier = { path = "../ed25519-verifier" }
+demo-usdc = { path = "../demo-usdc" }

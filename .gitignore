@@ -1,0 +1,22 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Rust / Soroban build artifacts
+target/
+**/*.rs.bk
+
+# Node / TypeScript
+node_modules/
+dist/
+build/
+.turbo/
+*.log
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
