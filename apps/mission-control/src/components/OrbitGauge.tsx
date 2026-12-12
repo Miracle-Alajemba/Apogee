@@ -15,13 +15,12 @@ export const OrbitGauge: React.FC<OrbitGaugeProps> = ({
   ruleId,
 }) => {
   const spent = Number(BigInt(spentStroops || "0")) / 10_000_000;
-  const cap = Math.max(Number(BigInt(dailyCapStroops || "10000000")) / 10_000_000, 0.01);
+  const cap = Math.max(Number(BigInt(dailyCapStroops || "6000000")) / 10_000_000, 0.01);
   const ratio = Math.min(Math.max(spent / cap, 0), 1);
 
-  // Semicircular orbital trajectory arc from 180deg (left, perigee) to 0deg (right, apogee)
-  const cx = 160;
-  const cy = 148;
-  const r = 112;
+  const cx = 150;
+  const cy = 136;
+  const r = 104;
   const startX = cx - r;
   const startY = cy;
   const endX = cx + r;
@@ -35,65 +34,60 @@ export const OrbitGauge: React.FC<OrbitGaugeProps> = ({
   const dashOffset = arcLen * (1 - ratio);
 
   const strokeColor = frozen
-    ? "#ef4444"
-    : ratio >= 0.9
-      ? "#f59e0b"
-      : "#38bdf8";
+    ? "var(--status-err)"
+    : ratio >= 0.85
+      ? "var(--status-warn)"
+      : "var(--accent-primary)";
 
   return (
     <div className="gauge-wrap">
       <svg
-        viewBox="0 0 320 176"
+        viewBox="0 0 300 162"
         width="100%"
-        style={{ maxWidth: 340, overflow: "visible" }}
+        style={{ maxWidth: 300, overflow: "visible" }}
         aria-label="Apogee orbital spending gauge"
       >
-        {/* Subtle inner reference ring */}
         <path
-          d={`M ${cx - 86} ${cy} A 86 86 0 0 1 ${cx + 86} ${cy}`}
+          d={`M ${cx - 80} ${cy} A 80 80 0 0 1 ${cx + 80} ${cy}`}
           fill="none"
-          stroke="rgba(148, 163, 184, 0.14)"
+          stroke="var(--gauge-ring)"
           strokeWidth="1"
           strokeDasharray="3 5"
         />
 
-        {/* Base orbital track */}
         <path
           d={`M ${startX} ${startY} A ${r} ${r} 0 0 1 ${endX} ${endY}`}
           fill="none"
-          stroke="#1e293b"
-          strokeWidth="12"
+          stroke="var(--gauge-track)"
+          strokeWidth="11"
           strokeLinecap="round"
         />
 
-        {/* Active spent trajectory */}
         <path
           d={`M ${startX} ${startY} A ${r} ${r} 0 0 1 ${endX} ${endY}`}
           fill="none"
           stroke={strokeColor}
-          strokeWidth="12"
+          strokeWidth="11"
           strokeLinecap="round"
           strokeDasharray={arcLen}
           strokeDashoffset={dashOffset}
-          style={{ transition: "stroke-dashoffset 0.55s ease, stroke 0.3s ease" }}
+          style={{ transition: "stroke-dashoffset 0.55s ease, stroke 0.25s ease" }}
         />
 
-        {/* Hard Apogee Ceiling Marker at right terminus */}
         <line
-          x1={endX - 10}
+          x1={endX - 9}
           y1={endY}
-          x2={endX + 10}
+          x2={endX + 9}
           y2={endY}
-          stroke="#f59e0b"
+          stroke="var(--status-warn)"
           strokeWidth="3"
         />
 
-        {/* Satellite indicator dot */}
         <circle
           cx={satX}
           cy={satY}
-          r="9"
-          fill="#0b1018"
+          r="8"
+          fill="var(--bg-card)"
           stroke={strokeColor}
           strokeWidth="3"
           style={{ transition: "all 0.55s ease" }}
@@ -101,33 +95,32 @@ export const OrbitGauge: React.FC<OrbitGaugeProps> = ({
         <circle
           cx={satX}
           cy={satY}
-          r="3.5"
+          r="3"
           fill={strokeColor}
           style={{ transition: "all 0.55s ease" }}
         />
 
-        {/* Center telemetry readout */}
         <text
           x={cx}
           y={cy - 44}
           textAnchor="middle"
-          fill="#94a3b8"
-          fontSize="10"
+          fill="var(--text-secondary)"
+          fontSize="9.5"
           fontFamily="IBM Plex Mono, monospace"
-          letterSpacing="1.6"
+          letterSpacing="1.5"
         >
           {frozen
             ? "ORBIT FROZEN"
             : ruleId !== null
               ? `RULE #${ruleId} · 24H SPEND`
-              : "NO ACTIVE ORBIT"}
+              : "AWAITING ORBIT"}
         </text>
         <text
           x={cx}
           y={cy - 14}
           textAnchor="middle"
-          fill="#edf2f7"
-          fontSize="28"
+          fill="var(--text-primary)"
+          fontSize="26"
           fontWeight="700"
           fontFamily="IBM Plex Mono, monospace"
         >
@@ -137,31 +130,30 @@ export const OrbitGauge: React.FC<OrbitGaugeProps> = ({
           x={cx}
           y={cy + 6}
           textAnchor="middle"
-          fill="#94a3b8"
-          fontSize="11"
+          fill="var(--text-secondary)"
+          fontSize="10.5"
           fontFamily="IBM Plex Mono, monospace"
         >
           of {formatUsdc(dailyCapStroops)} aUSDC APOGEE
         </text>
 
-        {/* Perigee / Apogee axis captions */}
         <text
           x={startX}
-          y={cy + 22}
+          y={cy + 20}
           textAnchor="middle"
-          fill="#64748b"
-          fontSize="10"
+          fill="var(--text-muted)"
+          fontSize="9.5"
           fontFamily="IBM Plex Mono, monospace"
         >
           0.00
         </text>
         <text
           x={endX}
-          y={cy + 22}
+          y={cy + 20}
           textAnchor="middle"
-          fill="#f59e0b"
-          fontSize="10"
-          fontWeight="600"
+          fill="var(--status-warn)"
+          fontSize="9.5"
+          fontWeight="700"
           fontFamily="IBM Plex Mono, monospace"
         >
           APOGEE

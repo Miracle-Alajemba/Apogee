@@ -1,23 +1,25 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Activity,
-  AlertTriangle,
+  Check,
   CheckCircle2,
   Copy,
   ExternalLink,
   Lock,
+  Moon,
   Orbit,
   Play,
   Plus,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
   SlidersHorizontal,
+  Sun,
   Terminal,
   Trash2,
   Unlock,
   Zap,
 } from "lucide-react";
+import { AgentWorkspace } from "./components/AgentWorkspace";
 import { OrbitGauge } from "./components/OrbitGauge";
 import {
   HealthResponse,
@@ -27,7 +29,13 @@ import {
   shortAddr,
 } from "./types";
 
+type Theme = "dark" | "light";
+
 export default function App() {
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem("apogee-theme");
+    return saved === "light" ? "light" : "dark";
+  });
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [snapshot, setSnapshot] = useState<OrbitSnapshot | null>(null);
   const [events, setEvents] = useState<TelemetryEvent[]>([]);
@@ -35,13 +43,15 @@ export default function App() {
   const [toast, setToast] = useState<{ kind: "info" | "success" | "error"; text: string } | null>(
     null,
   );
-  const [pendingJitMerchant, setPendingJitMerchant] = useState<{
-    address: string;
-    name: string;
-  } | null>(null);
-  const [dailyCapInput, setDailyCapInput] = useState("1.00");
+  const [dailyCapInput, setDailyCapInput] = useState("0.60");
   const [perCallInput, setPerCallInput] = useState("0.50");
+  const [copiedVault, setCopiedVault] = useState(false);
   const [copiedCli, setCopiedCli] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("apogee-theme", theme);
+  }, [theme]);
 
   const refreshAll = useCallback(async (overrideVault?: string, overrideRuleId?: number) => {
     try {
@@ -76,7 +86,6 @@ export default function App() {
 
   const handleBootstrap = async () => {
     setBusyAction("bootstrap");
-    setPendingJitMerchant(null);
     setToast({
       kind: "info",
       text: "Installing new Agent Orbit ContextRule + ApogeePolicy on Stellar Testnet…",
@@ -86,8 +95,8 @@ export default function App() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          dailyCapStroops: "6000000", // 0.60 aUSDC so judges hit ceiling cleanly
-          perCallCapStroops: "5000000", // 0.50 aUSDC per-call max
+          dailyCapStroops: "6000000",
+          perCallCapStroops: "5000000",
         }),
       });
       const data = await res.json();
@@ -95,7 +104,7 @@ export default function App() {
       await refreshAll(data.smartAccountId, data.contextRuleId);
       setToast({
         kind: "success",
-        text: `Orbit "${data.name}" (Rule #${data.contextRuleId}) deployed on Testnet (0.60 aUSDC daily cap).`,
+        text: `Orbit "${data.name}" (Rule #${data.contextRuleId}) live on Stellar Testnet (0.60 aUSDC daily cap).`,
       });
     } catch (err) {
       setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
@@ -106,7 +115,6 @@ export default function App() {
 
   const handleSelectOrbit = async (ruleId: number) => {
     setBusyAction("select");
-    setPendingJitMerchant(null);
     try {
       await fetch("/api/sandbox/select", {
         method: "POST",
@@ -119,83 +127,8 @@ export default function App() {
     }
   };
 
-  const runSimulation = async (endpoint: "oracle" | "mpp" | "rogue", label: string) => {
-    setBusyAction(endpoint);
-    setToast({ kind: "info", text: `${label} — signing AuthEntry & settling on Stellar Testnet…` });
-    try {
-      const res = await fetch("/api/simulate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ endpoint }),
-      });
-      const data = await res.json();
-      await refreshAll();
-
-      if (data.ok) {
-        if (endpoint === "rogue") setPendingJitMerchant(null);
-        const proto = (data.protocol || "x402").toUpperCase();
-        setToast({
-          kind: "success",
-          text: `200 OK (${proto}) — Settled via ${data.settlement?.settlementMode} (tx ${shortAddr(data.settlement?.txHash || "")}).`,
-        });
-      } else if (data.policyError) {
-        if (data.policyError.code === 4005 && health) {
-          setPendingJitMerchant({
-            address: health.merchants.blocked,
-            name: "External Endpoint (/x402/rogue-exfil)",
-          });
-        }
-        setToast({
-          kind: "error",
-          text: `Blocked on-chain by ApogeePolicy: #${data.policyError.code} ${data.policyError.name}`,
-        });
-      } else {
-        setToast({ kind: "error", text: data.rawError || data.error || "Request failed" });
-      }
-    } catch (err) {
-      setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const runRunawayLoop = async () => {
-    setBusyAction("loop");
-    setToast({
-      kind: "info",
-      text: "Simulating runaway retry loop until on-chain Apogee ceiling (#4004) aborts…",
-    });
-    try {
-      for (let attempt = 1; attempt <= 4; attempt++) {
-        const res = await fetch("/api/simulate", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ endpoint: "oracle" }),
-        });
-        const data = await res.json();
-        await refreshAll();
-        if (!data.ok) {
-          setToast({
-            kind: "error",
-            text: `Runaway loop halted on attempt #${attempt}: #${data.policyError?.code ?? "?"} ${data.policyError?.name ?? data.rawError}`,
-          });
-          return;
-        }
-      }
-      setToast({ kind: "info", text: "Completed 4 loop iterations." });
-    } catch (err) {
-      setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleApproveMerchant = async (merchantAddress: string) => {
+  const handleApproveMerchant = async (merchantAddress: string): Promise<boolean> => {
     setBusyAction("jit");
-    setToast({
-      kind: "info",
-      text: `Signing owner tx add_merchant(${shortAddr(merchantAddress)}) on Testnet…`,
-    });
     try {
       const res = await fetch("/api/orbit/approve-merchant", {
         method: "POST",
@@ -204,14 +137,15 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to approve merchant");
-      setPendingJitMerchant(null);
       await refreshAll();
       setToast({
         kind: "success",
-        text: `Merchant approved on-chain (tx ${shortAddr(data.txHash)}). Retry to verify 200 OK.`,
+        text: `Merchant ${shortAddr(merchantAddress)} approved on-chain (tx ${shortAddr(data.txHash)}).`,
       });
+      return true;
     } catch (err) {
       setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+      return false;
     } finally {
       setBusyAction(null);
     }
@@ -248,30 +182,30 @@ export default function App() {
     const dailyNum = Number.parseFloat(dailyCapInput);
     const perCallNum = Number.parseFloat(perCallInput);
     if (!Number.isFinite(dailyNum) || !Number.isFinite(perCallNum) || dailyNum <= 0 || perCallNum <= 0) {
-      setToast({ kind: "error", text: "Enter positive aUSDC values for daily and per-call caps." });
+      setToast({ kind: "error", text: "Enter positive aUSDC caps." });
       return;
     }
     if (perCallNum > dailyNum) {
       setToast({ kind: "error", text: "Per-call cap cannot exceed daily Apogee cap." });
       return;
     }
-
     setBusyAction("limits");
-    setToast({ kind: "info", text: "Updating on-chain ApogeePolicy limits on Testnet…" });
+    setToast({ kind: "info", text: "Updating on-chain ApogeePolicy limits on Stellar Testnet…" });
     try {
-      const dailyCapStroops = BigInt(Math.round(dailyNum * 10_000_000)).toString();
-      const perCallCapStroops = BigInt(Math.round(perCallNum * 10_000_000)).toString();
       const res = await fetch("/api/orbit/limits", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dailyCapStroops, perCallCapStroops }),
+        body: JSON.stringify({
+          dailyCapStroops: BigInt(Math.round(dailyNum * 10_000_000)).toString(),
+          perCallCapStroops: BigInt(Math.round(perCallNum * 10_000_000)).toString(),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update limits");
       await refreshAll();
       setToast({
         kind: "success",
-        text: `On-chain limits updated to ${dailyNum.toFixed(2)} aUSDC/day · ${perCallNum.toFixed(2)}/call (tx ${shortAddr(data.txHash)}).`,
+        text: `Limits updated on-chain: ${dailyNum.toFixed(2)}/day · ${perCallNum.toFixed(2)}/call (tx ${shortAddr(data.txHash)}).`,
       });
     } catch (err) {
       setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
@@ -300,7 +234,7 @@ export default function App() {
       setToast({
         kind: nextFrozen ? "error" : "success",
         text: nextFrozen
-          ? `Orbit frozen on-chain (tx ${shortAddr(data.txHash)}). All agent payments now abort with #4001.`
+          ? `Orbit frozen on-chain (tx ${shortAddr(data.txHash)}). All agent calls now abort with #4001.`
           : `Orbit resumed on-chain (tx ${shortAddr(data.txHash)}).`,
       });
     } catch (err) {
@@ -310,35 +244,63 @@ export default function App() {
     }
   };
 
-  const handleCopyCli = async () => {
-    if (!snapshot?.cliSnippet) return;
-    await navigator.clipboard.writeText(snapshot.cliSnippet);
-    setCopiedCli(true);
-    setTimeout(() => setCopiedCli(false), 1800);
-  };
-
+  const vaultAddress = snapshot?.smartAccount || health?.contracts.defaultVault || "";
   const activeRuleId = snapshot?.contextRuleId ?? health?.activeSandbox?.contextRuleId ?? null;
   const isFrozen = snapshot?.orbit.frozen ?? false;
 
+  const copyVaultAddress = async () => {
+    if (!vaultAddress) return;
+    await navigator.clipboard.writeText(vaultAddress);
+    setCopiedVault(true);
+    setTimeout(() => setCopiedVault(false), 1600);
+  };
+
+  const copyCli = async () => {
+    if (!snapshot?.cliSnippet) return;
+    await navigator.clipboard.writeText(snapshot.cliSnippet);
+    setCopiedCli(true);
+    setTimeout(() => setCopiedCli(false), 1600);
+  };
+
   return (
-    <div className="shell">
-      {/* Top Flight Director Bar */}
-      <header className="flight-bar">
-        <div className="brand">
-          <div className="brand-mark">
-            <Orbit size={20} />
+    <div className="workstation">
+      {/* TOP EXECUTIVE COMMAND BAR */}
+      <header className="command-bar">
+        <div className="brand-cluster">
+          <div className="brand-emblem">
+            <Orbit size={19} />
           </div>
           <div>
-            <h1>APOGEE</h1>
-            <p>Bounded Autonomy Mission Control · x402 + MPP · Stellar Smart Accounts v0.8</p>
+            <h1 className="brand-title">APOGEE</h1>
+            <p className="brand-sub">Bounded Autonomy Command Workstation · Stellar Smart Accounts v0.8</p>
           </div>
         </div>
 
-        <div className="bar-pills">
+        <div className="command-actions">
+          {vaultAddress && (
+            <div className="vault-pill mono">
+              <span style={{ color: "var(--text-muted)" }}>VAULT</span>
+              <span>{shortAddr(vaultAddress)}</span>
+              <button className="icon-btn" onClick={copyVaultAddress} title="Copy Vault Contract ID">
+                {copiedVault ? <Check size={12} /> : <Copy size={12} />}
+              </button>
+              <a
+                className="icon-btn"
+                href={`https://stellar.expert/explorer/testnet/contract/${vaultAddress}`}
+                target="_blank"
+                rel="noreferrer"
+                title="Open Vault on Stellar Expert"
+              >
+                <ExternalLink size={12} />
+              </a>
+            </div>
+          )}
+
           <span className="pill pill-live">
-            <span className="dot" />
-            Stellar Testnet Live
+            <span className="live-dot" />
+            Testnet
           </span>
+
           {health && (
             <span
               className={`pill ${
@@ -347,67 +309,64 @@ export default function App() {
             >
               <Zap size={12} />
               {health.settlementMode === "openzeppelin-channels"
-                ? "OpenZeppelin Channels Relayer"
-                : "Testnet Sponsor Fallback"}
+                ? "OZ Channels"
+                : "Sponsor Fallback"}
             </span>
           )}
+
           <button
-            className="btn btn-primary"
+            className="btn btn-sm"
+            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            title="Toggle Dark / Light Theme"
+          >
+            {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
+            {theme === "dark" ? "Light" : "Dark"}
+          </button>
+
+          <button
+            className="btn btn-primary btn-sm"
             onClick={handleBootstrap}
             disabled={busyAction !== null}
           >
-            {activeRuleId !== null ? <Plus size={14} /> : <Play size={14} />}
+            {activeRuleId !== null ? <Plus size={13} /> : <Play size={13} />}
             {busyAction === "bootstrap"
-              ? "Deploying Orbit…"
+              ? "Deploying…"
               : activeRuleId !== null
                 ? "Add Agent Orbit"
                 : "1-Click Judge Sandbox"}
           </button>
+
           {snapshot && (
             <button
-              className={`btn ${isFrozen ? "btn-success" : "btn-danger"}`}
+              className={`btn btn-sm ${isFrozen ? "btn-ok" : "btn-danger"}`}
               onClick={handleToggleFreeze}
               disabled={busyAction !== null}
             >
-              {isFrozen ? <Unlock size={14} /> : <Lock size={14} />}
-              {isFrozen ? "Unfreeze Orbit" : "Emergency Kill-Switch"}
+              {isFrozen ? <Unlock size={13} /> : <Lock size={13} />}
+              {isFrozen ? "Unfreeze" : "Kill-Switch"}
             </button>
           )}
         </div>
       </header>
 
       {toast && (
-        <div className={`status-toast ${toast.kind === "info" ? "" : toast.kind}`}>
+        <div className={`status-banner ${toast.kind === "info" ? "" : toast.kind}`}>
           <span>{toast.text}</span>
-          <button
-            className="btn"
-            style={{ padding: "4px 10px", fontSize: "0.75rem" }}
-            onClick={() => refreshAll()}
-          >
-            <RefreshCw size={12} /> Refresh
+          <button className="btn btn-sm" onClick={() => refreshAll()}>
+            <RefreshCw size={12} /> Sync
           </button>
         </div>
       )}
 
-      <div className="console-grid">
-        {/* LEFT COLUMN: Orbit Instrument + Attack/Defense Simulator + Policy Controls */}
-        <div>
-          <section className="panel">
-            <div className="panel-header">
-              <h2 className="panel-title">
-                <Orbit size={15} /> On-Chain Orbit Telemetry
+      {/* 3-COLUMN EXECUTIVE WORKSTATION */}
+      <div className="workstation-grid">
+        {/* LEFT COLUMN: On-Chain Policy & Orbit Guardrails */}
+        <aside>
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">
+                <Orbit size={14} /> Policy &amp; Orbit Guardrails
               </h2>
-              {snapshot && (
-                <a
-                  className="mono"
-                  style={{ fontSize: "0.75rem" }}
-                  href={`https://stellar.expert/explorer/testnet/contract/${snapshot.smartAccount}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Vault {shortAddr(snapshot.smartAccount)} <ExternalLink size={11} />
-                </a>
-              )}
             </div>
 
             {health && health.orbits.length > 0 && (
@@ -419,7 +378,7 @@ export default function App() {
                     onClick={() => handleSelectOrbit(o.contextRuleId)}
                     disabled={busyAction !== null}
                   >
-                    {o.name} · Rule #{o.contextRuleId}
+                    {o.name} #{o.contextRuleId}
                   </button>
                 ))}
               </div>
@@ -432,31 +391,31 @@ export default function App() {
               ruleId={activeRuleId}
             />
 
-            <div className="metrics-strip">
-              <div className="metric-box">
-                <div className="metric-label">Vault Balance</div>
-                <div className="metric-value mono">
-                  {snapshot ? `${formatUsdc(snapshot.balances.vault)} aUSDC` : "—"}
+            <div className="metrics-grid">
+              <div className="metric-cell">
+                <div className="metric-label">Vault</div>
+                <div className="metric-val mono">
+                  {snapshot ? `${formatUsdc(snapshot.balances.vault)}` : "—"}
                 </div>
               </div>
-              <div className="metric-box">
-                <div className="metric-label">Remaining (24h)</div>
-                <div className="metric-value mono">
-                  {snapshot ? `${formatUsdc(snapshot.orbit.remainingBudget)} aUSDC` : "—"}
+              <div className="metric-cell">
+                <div className="metric-label">Remaining</div>
+                <div className="metric-val mono">
+                  {snapshot ? `${formatUsdc(snapshot.orbit.remainingBudget)}` : "—"}
                 </div>
               </div>
-              <div className="metric-box">
-                <div className="metric-label">Per-Call Cap</div>
-                <div className="metric-value mono">
-                  {snapshot ? `${formatUsdc(snapshot.orbit.perCallCap)} aUSDC` : "—"}
+              <div className="metric-cell">
+                <div className="metric-label">Per-Call</div>
+                <div className="metric-val mono">
+                  {snapshot ? `${formatUsdc(snapshot.orbit.perCallCap)}` : "—"}
                 </div>
               </div>
             </div>
 
             {snapshot && (
-              <form className="inline-form" onSubmit={handleUpdateLimits}>
+              <form className="limits-form" onSubmit={handleUpdateLimits}>
                 <div className="field">
-                  <label htmlFor="dailyCap">Daily Apogee (aUSDC)</label>
+                  <label htmlFor="dailyCap">Daily (aUSDC)</label>
                   <input
                     id="dailyCap"
                     type="number"
@@ -467,7 +426,7 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="perCallCap">Per-Call Max (aUSDC)</label>
+                  <label htmlFor="perCallCap">Per-Call</label>
                   <input
                     id="perCallCap"
                     type="number"
@@ -477,164 +436,43 @@ export default function App() {
                     onChange={(e) => setPerCallInput(e.target.value)}
                   />
                 </div>
-                <button
-                  type="submit"
-                  className="btn"
-                  disabled={busyAction !== null}
-                  style={{ height: 36 }}
-                >
-                  <SlidersHorizontal size={13} />
-                  {busyAction === "limits" ? "Updating…" : "Update On-Chain"}
+                <button type="submit" className="btn btn-sm" disabled={busyAction !== null} style={{ height: 34 }}>
+                  <SlidersHorizontal size={12} /> Set
                 </button>
               </form>
             )}
           </section>
 
-          <section className="panel">
-            <div className="panel-header">
-              <h2 className="panel-title">
-                <ShieldCheck size={15} /> Live Testnet Attack &amp; Defense Simulator
-              </h2>
-            </div>
-
-            {!snapshot ? (
-              <div className="empty-state">
-                Click <strong>1-Click Judge Sandbox</strong> above to deploy a scoped AI agent
-                session (<span className="mono">0.60 aUSDC</span> daily Apogee cap, 1 approved
-                merchant) onto Stellar Testnet.
-              </div>
-            ) : (
-              <>
-                <div className="scenario-grid">
-                  <div className="scenario-row">
-                    <div className="scenario-info">
-                      <h3>
-                        1. In-Orbit Spend <span className="proto-tag">x402</span>
-                      </h3>
-                      <p>
-                        Agent calls <span className="mono">/x402/market-oracle</span> (0.25 aUSDC)
-                        to approved merchant.
-                      </p>
-                    </div>
-                    <button
-                      className="btn btn-success"
-                      onClick={() => runSimulation("oracle", "x402 Spend")}
-                      disabled={busyAction !== null}
-                    >
-                      {busyAction === "oracle" ? "Settling…" : "Pay 0.25 (x402)"}
-                    </button>
-                  </div>
-
-                  <div className="scenario-row">
-                    <div className="scenario-info">
-                      <h3>
-                        2. Metered AI Inference <span className="proto-tag mpp">MPP</span>
-                      </h3>
-                      <p>
-                        Agent negotiates <span className="mono">WWW-Authenticate: Payment</span> on{" "}
-                        <span className="mono">/mpp/ai-inference</span> (0.15 aUSDC).
-                      </p>
-                    </div>
-                    <button
-                      className="btn btn-success"
-                      onClick={() => runSimulation("mpp", "MPP Inference")}
-                      disabled={busyAction !== null}
-                    >
-                      {busyAction === "mpp" ? "Settling…" : "Pay 0.15 (MPP)"}
-                    </button>
-                  </div>
-
-                  <div className="scenario-row">
-                    <div className="scenario-info">
-                      <h3>3. Prompt-Injection Exfiltration Attempt</h3>
-                      <p>
-                        Rogue agent tries <span className="mono">/x402/rogue-exfil</span> (0.30
-                        aUSDC) to unapproved merchant.
-                      </p>
-                    </div>
-                    <button
-                      className="btn btn-danger"
-                      onClick={() => runSimulation("rogue", "Rogue Merchant Attack")}
-                      disabled={busyAction !== null}
-                    >
-                      {busyAction === "rogue" ? "Testing…" : "Fire Rogue Call"}
-                    </button>
-                  </div>
-
-                  <div className="scenario-row">
-                    <div className="scenario-info">
-                      <h3>4. Runaway Retry Loop (Apogee Cap Test)</h3>
-                      <p>
-                        Fires repeated 0.25 aUSDC calls until on-chain{" "}
-                        <span className="mono">#4004 DailyApogeeExceeded</span> aborts.
-                      </p>
-                    </div>
-                    <button
-                      className="btn btn-amber"
-                      onClick={runRunawayLoop}
-                      disabled={busyAction !== null}
-                    >
-                      {busyAction === "loop" ? "Looping…" : "Run Loop Test"}
-                    </button>
-                  </div>
-                </div>
-
-                {pendingJitMerchant && (
-                  <div className="jit-banner">
-                    <div>
-                      <strong>
-                        <AlertTriangle
-                          size={14}
-                          style={{ verticalAlign: "-2px", marginRight: 6 }}
-                        />
-                        Blocked Merchant Detected (#4005 MerchantNotAllowed)
-                      </strong>
-                      <p>
-                        {pendingJitMerchant.name} ·{" "}
-                        <span className="mono">{shortAddr(pendingJitMerchant.address)}</span>
-                      </p>
-                    </div>
-                    <button
-                      className="btn btn-amber"
-                      onClick={() => handleApproveMerchant(pendingJitMerchant.address)}
-                      disabled={busyAction !== null}
-                    >
-                      {busyAction === "jit" ? "Approving…" : "Approve Merchant On-Chain (JIT)"}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-
           {snapshot && (
-            <section className="panel">
-              <div className="panel-header">
-                <h2 className="panel-title">Approved Merchant Allowlist</h2>
-                <span className="mono" style={{ fontSize: "0.74rem", color: "#94a3b8" }}>
-                  {snapshot.orbit.allowedMerchants.length} on-chain
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">Merchant Allowlist</h2>
+                <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                  {snapshot.orbit.allowedMerchants.length} approved
                 </span>
               </div>
               <div className="merchant-list">
                 {snapshot.orbit.allowedMerchants.map((m) => (
-                  <div className="merchant-item" key={m}>
+                  <div className="merchant-row" key={m}>
                     <span className="mono">{shortAddr(m)}</span>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                       <a
+                        className="icon-btn"
                         href={`https://stellar.expert/explorer/testnet/account/${m}`}
                         target="_blank"
                         rel="noreferrer"
+                        title="View on Stellar Expert"
                       >
-                        Explorer <ExternalLink size={11} />
+                        <ExternalLink size={12} />
                       </a>
                       <button
-                        className="btn btn-danger"
-                        style={{ padding: "4px 8px", fontSize: "0.72rem" }}
+                        className="btn btn-danger btn-sm"
+                        style={{ padding: "3px 7px" }}
                         onClick={() => handleRemoveMerchant(m)}
                         disabled={busyAction !== null}
                         title="Revoke merchant on-chain"
                       >
-                        <Trash2 size={12} /> Revoke
+                        <Trash2 size={11} />
                       </button>
                     </div>
                   </div>
@@ -642,62 +480,71 @@ export default function App() {
               </div>
             </section>
           )}
-        </div>
+        </aside>
 
-        {/* RIGHT COLUMN: Live Telemetry Feed + CLI Runner + Verified Contracts */}
-        <div>
-          <section className="panel">
-            <div className="panel-header">
-              <h2 className="panel-title">
-                <Activity size={15} /> Live x402 &amp; MPP Telemetry Feed
+        {/* CENTER COLUMN: Autonomous Agent Workspace */}
+        <main>
+          <AgentWorkspace
+            health={health}
+            snapshot={snapshot}
+            onRefresh={() => refreshAll()}
+            onApproveMerchant={handleApproveMerchant}
+            disabled={busyAction !== null}
+          />
+        </main>
+
+        {/* RIGHT COLUMN: Cryptographic Audit Feed + CLI + Deployed Contracts */}
+        <aside className="col-audit">
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">
+                <Activity size={14} /> Settlement &amp; Policy Audit Feed
               </h2>
-              <span className="mono" style={{ fontSize: "0.74rem", color: "#94a3b8" }}>
+              <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
                 {events.length} events
               </span>
             </div>
 
             {events.length === 0 ? (
-              <div className="empty-state">
-                No agent payments recorded yet. Launch the sandbox or run{" "}
-                <span className="mono">stellar-apogee pay</span> to stream live Stellar Testnet
-                telemetry here.
+              <div className="empty-box">
+                On-chain settlements and <span className="mono">ApogeePolicy</span> aborts will
+                stream here with protocol tags and Stellar Expert links.
               </div>
             ) : (
-              <div className="feed-list">
+              <div className="audit-list">
                 {events.map((ev) => (
-                  <div className={`feed-item ${ev.status}`} key={ev.id}>
-                    <div className="feed-top">
+                  <div className={`audit-row ${ev.status}`} key={ev.id}>
+                    <div className="audit-top">
                       <span>
                         {ev.status === "settled" ? (
                           <CheckCircle2
-                            size={14}
-                            className="badge-ok"
-                            style={{ verticalAlign: "-2px", marginRight: 6 }}
+                            size={13}
+                            style={{ color: "var(--status-ok)", verticalAlign: "-2px", marginRight: 5 }}
                           />
                         ) : (
                           <ShieldAlert
-                            size={14}
-                            className="badge-err"
-                            style={{ verticalAlign: "-2px", marginRight: 6 }}
+                            size={13}
+                            style={{ color: "var(--status-err)", verticalAlign: "-2px", marginRight: 5 }}
                           />
                         )}
                         {ev.merchantName}
                       </span>
-                      <span className="mono">{formatUsdc(ev.amount)} aUSDC</span>
+                      <span className="mono">{formatUsdc(ev.amount)}</span>
                     </div>
 
-                    <div className="feed-meta mono">
-                      <span className={`proto-tag ${ev.protocol === "mpp" ? "mpp" : ""}`}>
+                    <div className="audit-sub mono">
+                      <span className={`tag ${ev.protocol === "mpp" ? "tag-mpp" : "tag-x402"}`}>
                         {ev.protocol || "x402"}
                       </span>
-                      <span>{ev.endpoint}</span>
-                      <span>Rule #{ev.contextRuleId}</span>
+                      <span className={`tag ${ev.status === "settled" ? "tag-200" : "tag-402"}`}>
+                        {ev.status === "settled" ? "200 OK" : "402 BLOCKED"}
+                      </span>
                       {ev.status === "settled" && ev.explorerUrl ? (
                         <a href={ev.explorerUrl} target="_blank" rel="noreferrer">
-                          Tx {shortAddr(ev.txHash || "")} <ExternalLink size={10} />
+                          {shortAddr(ev.txHash || "")} <ExternalLink size={10} />
                         </a>
                       ) : (
-                        <span className="badge-err">
+                        <span style={{ color: "var(--status-err-text)" }}>
                           #{ev.policyErrorCode ?? "ERR"} {ev.policyErrorName ?? "Rejected"}
                         </span>
                       )}
@@ -709,55 +556,47 @@ export default function App() {
           </section>
 
           {snapshot?.cliSnippet && (
-            <section className="panel">
-              <div className="panel-header">
-                <h2 className="panel-title">
-                  <Terminal size={15} /> Run From Terminal (`stellar-apogee`)
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">
+                  <Terminal size={14} /> CLI Session (`stellar-apogee`)
                 </h2>
-                <button
-                  className="btn"
-                  style={{ padding: "5px 10px", fontSize: "0.74rem" }}
-                  onClick={handleCopyCli}
-                >
-                  <Copy size={12} /> {copiedCli ? "Copied!" : "Copy Command"}
+                <button className="btn btn-sm" onClick={copyCli}>
+                  {copiedCli ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedCli ? "Copied" : "Copy"}
                 </button>
               </div>
-              <p style={{ margin: 0, fontSize: "0.77rem", color: "#94a3b8" }}>
-                Paste in your shell to execute a real <span className="mono">MPP</span> (or{" "}
-                <span className="mono">x402</span>) payment using this active orbit&apos;s scoped
-                session key:
-              </p>
-              <div className="cli-box">{snapshot.cliSnippet}</div>
+              <div className="cli-snippet">{snapshot.cliSnippet}</div>
             </section>
           )}
 
           {health && (
-            <section className="panel">
-              <div className="panel-header">
-                <h2 className="panel-title">Deployed Testnet Contracts</h2>
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">Verified Testnet Contracts</h2>
               </div>
-              <div className="contract-table mono">
+              <div className="contract-list mono">
                 {[
-                  { label: "ApogeePolicy (v0.8)", id: health.contracts.policy },
-                  { label: "Default Vault (C...)", id: health.contracts.defaultVault },
+                  { label: "ApogeePolicy", id: health.contracts.policy },
+                  { label: "Smart Vault", id: vaultAddress },
                   { label: "Ed25519 Verifier", id: health.contracts.verifier },
-                  { label: "Demo USDC (aUSDC)", id: health.contracts.demoUsdc },
+                  { label: "Demo USDC", id: health.contracts.demoUsdc },
                 ].map((c) => (
-                  <div className="contract-row" key={c.label}>
-                    <span style={{ color: "#94a3b8" }}>{c.label}</span>
+                  <div className="contract-item" key={c.label}>
+                    <span style={{ color: "var(--text-secondary)" }}>{c.label}</span>
                     <a
                       href={`https://stellar.expert/explorer/testnet/contract/${c.id}`}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      {shortAddr(c.id)} <ExternalLink size={11} />
+                      {shortAddr(c.id)} <ExternalLink size={10} />
                     </a>
                   </div>
                 ))}
               </div>
             </section>
           )}
-        </div>
+        </aside>
       </div>
     </div>
   );
