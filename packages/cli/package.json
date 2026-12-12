@@ -1,0 +1,17 @@
+{
+  "name": "stellar-apogee",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "stellar-apogee": "./dist/index.js",
+    "apogee": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@apogee/sdk": "*",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "dotenv": "^16.4.7"
+  }
+}

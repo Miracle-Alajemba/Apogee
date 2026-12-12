@@ -1,0 +1,28 @@
+{
+  "name": "apogee-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:contracts": "stellar contract build",
+    "test:contracts": "cargo test",
+    "deploy:testnet": "node scripts/deploy-testnet.mjs",
+    "build": "npm --workspace @apogee/sdk run build && npm --workspace stellar-apogee run build && npm --workspace @apogee/demo-server run build && npm --workspace @apogee/mission-control run build",
+    "demo": "node scripts/start-demo.mjs",
+    "demo:server": "npm --workspace @apogee/demo-server run dev",
+    "verify:e2e": "tsx scripts/verify-e2e-testnet.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
+    "dotenv": "^16.4.7"
+  }
+}
