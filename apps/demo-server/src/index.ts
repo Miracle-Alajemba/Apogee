@@ -22,6 +22,7 @@ import {
   encodeX402Header,
   getOrbitStatus,
   getTokenBalance,
+  provisionEphemeralJudgeVault,
   removeMerchantOnChain,
   setLimitsOnChain,
   setOrbitFrozenOnChain,
@@ -36,9 +37,10 @@ const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.
 const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET;
 
 const POLICY_CONTRACT_ID = process.env.APOGEE_POLICY_CONTRACT_ID || "";
+const ACCOUNT_WASM_HASH = process.env.APOGEE_ACCOUNT_WASM_HASH || "";
 const VERIFIER_CONTRACT_ID = process.env.APOGEE_ED25519_VERIFIER_CONTRACT_ID || "";
 const DEMO_USDC_CONTRACT_ID = process.env.APOGEE_DEMO_USDC_CONTRACT_ID || "";
-const DEFAULT_VAULT_ID = process.env.APOGEE_DEFAULT_VAULT_CONTRACT_ID || "";
+let activeVaultId = process.env.APOGEE_DEFAULT_VAULT_CONTRACT_ID || "";
 const MERCHANT_APPROVED =
   process.env.APOGEE_MERCHANT_APPROVED_ADDRESS ||
   "GDTOVNCG6CBLWLGZNOD6EIU3OHLM6NI76LCVNJ3VOPYCO5S25BJBP4ZD";
@@ -56,9 +58,13 @@ const networkConfig: ApogeeNetworkConfig = {
   policyContractId: POLICY_CONTRACT_ID,
   verifierContractId: VERIFIER_CONTRACT_ID,
   demoUsdcContractId: DEMO_USDC_CONTRACT_ID,
+  accountWasmHash: ACCOUNT_WASM_HASH,
 };
 
 function loadOwnerKeypair(): Keypair | undefined {
+  if (process.env.APOGEE_DISABLE_LOCAL_STELLAR_KEYS === "1") {
+    return undefined;
+  }
   if (process.env.APOGEE_OWNER_SECRET) {
     return Keypair.fromSecret(process.env.APOGEE_OWNER_SECRET);
   }
@@ -72,7 +78,19 @@ function loadOwnerKeypair(): Keypair | undefined {
   }
 }
 
-const ownerKeypair = loadOwnerKeypair();
+let ownerKeypair = loadOwnerKeypair();
+
+async function ensureOwnerAndVault(): Promise<{ owner: Keypair; vaultId: string }> {
+  if (ownerKeypair && activeVaultId) {
+    return { owner: ownerKeypair, vaultId: activeVaultId };
+  }
+  console.log("ℹ️  No local owner key detected — provisioning ephemeral Friendbot Judge Vault on Stellar Testnet...");
+  const provisioned = await provisionEphemeralJudgeVault({ config: networkConfig });
+  ownerKeypair = provisioned.ownerKeypair;
+  activeVaultId = provisioned.smartAccountId;
+  console.log(`✅ Provisioned ephemeral Judge Vault: ${activeVaultId} (funded with 25.00 aUSDC)`);
+  return { owner: ownerKeypair, vaultId: activeVaultId };
+}
 
 export interface TelemetryEvent {
   id: string;
@@ -478,7 +496,7 @@ app.get("/api/health", (_req, res) => {
       policy: POLICY_CONTRACT_ID,
       verifier: VERIFIER_CONTRACT_ID,
       demoUsdc: DEMO_USDC_CONTRACT_ID,
-      defaultVault: DEFAULT_VAULT_ID,
+      defaultVault: activeVaultId,
     },
     merchants: {
       approved: MERCHANT_APPROVED,
@@ -551,12 +569,8 @@ app.post("/api/sandbox/select", (req, res) => {
 });
 
 app.post("/api/sandbox/bootstrap", async (req, res) => {
-  if (!ownerKeypair) {
-    res.status(500).json({ error: "Owner keypair unavailable on demo server" });
-    return;
-  }
-
   try {
+    const { owner, vaultId } = await ensureOwnerAndVault();
     const dailyCapStroops = BigInt(req.body?.dailyCapStroops ?? "6000000"); // 0.60 aUSDC
     const perCallCapStroops = BigInt(req.body?.perCallCapStroops ?? "5000000"); // 0.50 aUSDC
     const orbitName = String(req.body?.name || `agent-${sandboxOrbits.length + 1}`).slice(0, 24);
@@ -564,9 +578,9 @@ app.post("/api/sandbox/bootstrap", async (req, res) => {
 
     const { txHash, contextRuleId } = await createAgentOrbit({
       config: networkConfig,
-      feePayer: ownerKeypair,
-      ownerKeypair,
-      smartAccountId: DEFAULT_VAULT_ID,
+      feePayer: owner,
+      ownerKeypair: owner,
+      smartAccountId: vaultId,
       agentPublicKey: agentKp.publicKey(),
       name: orbitName,
       dailyCapStroops,
@@ -577,7 +591,7 @@ app.post("/api/sandbox/bootstrap", async (req, res) => {
 
     const created: SandboxOrbit = {
       name: orbitName,
-      smartAccountId: DEFAULT_VAULT_ID,
+      smartAccountId: vaultId,
       contextRuleId,
       agentPublicKey: agentKp.publicKey(),
       agentSecretKey: agentKp.secret(),
@@ -586,15 +600,15 @@ app.post("/api/sandbox/bootstrap", async (req, res) => {
     sandboxOrbits.unshift(created);
     selectedRuleId = contextRuleId;
 
-    const status = await getOrbitStatus(networkConfig, DEFAULT_VAULT_ID, contextRuleId);
-    const vaultBalance = await getTokenBalance(networkConfig, DEFAULT_VAULT_ID);
+    const status = await getOrbitStatus(networkConfig, vaultId, contextRuleId);
+    const vaultBalance = await getTokenBalance(networkConfig, vaultId);
 
     res.json({
       ok: true,
       txHash,
       explorerUrl: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
       name: orbitName,
-      smartAccountId: DEFAULT_VAULT_ID,
+      smartAccountId: vaultId,
       contextRuleId,
       agentPublicKey: agentKp.publicKey(),
       orbit: status,
@@ -614,7 +628,7 @@ app.post("/api/orbit/approve-merchant", async (req, res) => {
     const active = getSelectedSandbox(
       req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
     );
-    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || DEFAULT_VAULT_ID;
+    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || activeVaultId;
     const contextRuleId = Number(req.body?.contextRuleId ?? active?.contextRuleId);
     const merchantAddress = String(req.body?.merchantAddress || MERCHANT_BLOCKED);
 
@@ -647,7 +661,7 @@ app.post("/api/orbit/remove-merchant", async (req, res) => {
     const active = getSelectedSandbox(
       req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
     );
-    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || DEFAULT_VAULT_ID;
+    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || activeVaultId;
     const contextRuleId = Number(req.body?.contextRuleId ?? active?.contextRuleId);
     const merchantAddress = String(req.body?.merchantAddress || "");
     if (!merchantAddress) {
@@ -684,7 +698,7 @@ app.post("/api/orbit/limits", async (req, res) => {
     const active = getSelectedSandbox(
       req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
     );
-    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || DEFAULT_VAULT_ID;
+    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || activeVaultId;
     const contextRuleId = Number(req.body?.contextRuleId ?? active?.contextRuleId);
     const dailyCapStroops = BigInt(req.body?.dailyCapStroops);
     const perCallCapStroops = BigInt(req.body?.perCallCapStroops);
@@ -720,7 +734,7 @@ app.post("/api/orbit/freeze", async (req, res) => {
     const active = getSelectedSandbox(
       req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
     );
-    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || DEFAULT_VAULT_ID;
+    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || activeVaultId;
     const contextRuleId = Number(req.body?.contextRuleId ?? active?.contextRuleId);
     const frozen = Boolean(req.body?.frozen);
 
@@ -784,5 +798,5 @@ app.listen(PORT, () => {
     }`,
   );
   console.log(`   ApogeePolicy    : ${POLICY_CONTRACT_ID}`);
-  console.log(`   Default Vault   : ${DEFAULT_VAULT_ID}`);
+  console.log(`   Default Vault   : ${activeVaultId}`);
 });

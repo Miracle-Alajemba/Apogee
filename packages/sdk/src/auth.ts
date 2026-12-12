@@ -366,6 +366,73 @@ export async function invokeAsVaultOwner(params: {
 }
 
 /**
+ * Provisions a brand-new ephemeral Friendbot-funded Testnet owner + fresh
+ * ApogeeAccount vault + 25.00 aUSDC faucet so judges with zero local keys
+ * or .env secrets can run the full live Testnet demo out-of-the-box.
+ */
+export async function provisionEphemeralJudgeVault(params: {
+  config: ApogeeNetworkConfig;
+}): Promise<{ ownerKeypair: Keypair; smartAccountId: string; deployTxHash: string }> {
+  if (!params.config.accountWasmHash) {
+    throw new Error("APOGEE_ACCOUNT_WASM_HASH is required for zero-key judge provisioning");
+  }
+  const ownerKeypair = Keypair.random();
+  const friendbotRes = await fetch(
+    `https://friendbot.stellar.org?addr=${encodeURIComponent(ownerKeypair.publicKey())}`,
+  );
+  if (!friendbotRes.ok) {
+    throw new Error(`Friendbot funding failed (HTTP ${friendbotRes.status})`);
+  }
+
+  const server = new rpc.Server(params.config.rpcUrl);
+  const ownerPubkey32 = StrKey.decodeEd25519PublicKey(ownerKeypair.publicKey());
+  const ownerSignerScVal = buildExternalSignerScVal(
+    params.config.verifierContractId,
+    ownerPubkey32,
+  );
+  const salt = crypto.randomBytes(32);
+
+  const account = await server.getAccount(ownerKeypair.publicKey());
+  const deployTx = new TransactionBuilder(account, {
+    fee: "100000",
+    networkPassphrase: params.config.networkPassphrase,
+  })
+    .addOperation(
+      Operation.createCustomContract({
+        address: Address.fromString(ownerKeypair.publicKey()),
+        wasmHash: Buffer.from(params.config.accountWasmHash, "hex"),
+        salt,
+        constructorArgs: [xdr.ScVal.scvVec([ownerSignerScVal]), xdr.ScVal.scvMap([])],
+      }),
+    )
+    .setTimeout(60)
+    .build();
+
+  const { hash: deployTxHash, response } = await submitAndWait(server, deployTx, ownerKeypair);
+  const smartAccountId = String(scValToNative(response.returnValue!));
+
+  // Mint 25.00 aUSDC into the new judge vault via public DemoUsdc faucet
+  const faucetAccount = await server.getAccount(ownerKeypair.publicKey());
+  const token = new Contract(params.config.demoUsdcContractId);
+  const faucetTx = new TransactionBuilder(faucetAccount, {
+    fee: "100000",
+    networkPassphrase: params.config.networkPassphrase,
+  })
+    .addOperation(
+      token.call(
+        "faucet",
+        Address.fromString(smartAccountId).toScVal(),
+        nativeToScVal(25_0000000n, { type: "i128" }),
+      ),
+    )
+    .setTimeout(60)
+    .build();
+  await submitAndWait(server, faucetTx, ownerKeypair);
+
+  return { ownerKeypair, smartAccountId, deployTxHash };
+}
+
+/**
  * Installs a new scoped AI Agent Orbit (ContextRule + ApogeePolicy) on the Smart Account.
  */
 export async function createAgentOrbit(params: {

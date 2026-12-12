@@ -16,10 +16,14 @@ if (!fs.existsSync(envPath) && fs.existsSync(envExamplePath)) {
 }
 
 const sdkDist = path.join(ROOT_DIR, "packages", "sdk", "dist", "index.js");
+const cliDist = path.join(ROOT_DIR, "packages", "cli", "dist", "index.js");
 const serverDist = path.join(ROOT_DIR, "apps", "demo-server", "dist", "index.js");
-if (!fs.existsSync(sdkDist) || !fs.existsSync(serverDist)) {
+if (!fs.existsSync(sdkDist) || !fs.existsSync(cliDist) || !fs.existsSync(serverDist)) {
   console.log("==> Building @apogee/sdk, stellar-apogee CLI, and @apogee/demo-server...");
-  execSync("npm run build", { cwd: ROOT_DIR, stdio: "inherit" });
+  execSync(
+    "npm --workspace @apogee/sdk run build && npm --workspace stellar-apogee run build && npm --workspace @apogee/demo-server run build",
+    { cwd: ROOT_DIR, stdio: "inherit" },
+  );
 }
 
 console.log("\n🛰️  Launching Apogee Full-Stack Demo (Stellar Testnet)");
