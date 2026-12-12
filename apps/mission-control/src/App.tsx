@@ -25,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AgentWorkspace } from "./components/AgentWorkspace";
+import { ApogeeLogo } from "./components/ApogeeLogo";
 import { LandingView } from "./components/LandingView";
 import { OrbitGauge } from "./components/OrbitGauge";
 import {
@@ -378,9 +379,7 @@ export default function App() {
           className="brand-cluster brand-btn"
           onClick={() => navigateView("overview")}
         >
-          <div className="brand-emblem">
-            <Orbit size={18} />
-          </div>
+          <ApogeeLogo size={28} />
           <span className="brand-title">APOGEE</span>
         </button>
 
