@@ -1,6 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Lenis from "lenis";
 import {
   Activity,
+  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -30,6 +35,8 @@ import {
   shortAddr,
 } from "./types";
 
+gsap.registerPlugin(ScrollTrigger);
+
 type Theme = "dark" | "light";
 type ViewMode = "overview" | "workstation";
 
@@ -42,17 +49,6 @@ export default function App() {
     const saved = localStorage.getItem("apogee-theme");
     return saved === "light" ? "light" : "dark";
   });
-
-  const navigateView = (next: ViewMode) => {
-    setView(next);
-    const url = new URL(window.location.href);
-    if (next === "workstation") {
-      url.searchParams.set("view", "console");
-    } else {
-      url.searchParams.delete("view");
-    }
-    window.history.replaceState({}, "", url.toString());
-  };
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [snapshot, setSnapshot] = useState<OrbitSnapshot | null>(null);
   const [events, setEvents] = useState<TelemetryEvent[]>([]);
@@ -64,11 +60,105 @@ export default function App() {
   const [perCallInput, setPerCallInput] = useState("0.50");
   const [copiedVault, setCopiedVault] = useState(false);
   const [copiedCli, setCopiedCli] = useState(false);
+  const workstationRef = useRef<HTMLDivElement>(null);
 
+  // Sync theme attribute on initial mount
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("apogee-theme", theme);
   }, [theme]);
+
+  // Lenis buttery smooth scrolling synced with GSAP ticker + ScrollTrigger
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.1,
+      smoothWheel: true,
+      touchMultiplier: 1.4,
+    });
+    lenis.on("scroll", ScrollTrigger.update);
+
+    const onTick = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(onTick);
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      gsap.ticker.remove(onTick);
+      lenis.destroy();
+    };
+  }, []);
+
+  // GSAP entrance when entering Mission Control workstation
+  useLayoutEffect(() => {
+    if (view !== "workstation" || !workstationRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.from(".ws-animate", {
+        y: 16,
+        opacity: 0,
+        duration: 0.45,
+        stagger: 0.06,
+        ease: "power2.out",
+        clearProps: "transform",
+      });
+    }, workstationRef);
+    return () => ctx.revert();
+  }, [view]);
+
+  // Radial circular clip-path Dark/Light Theme Transition from click coordinates
+  const handleToggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const nextTheme: Theme = theme === "dark" ? "light" : "dark";
+    const x = e.clientX || window.innerWidth / 2;
+    const y = e.clientY || 32;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (!doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setTheme(nextTheme);
+      return;
+    }
+
+    const transition = doc.startViewTransition(() => {
+      flushSync(() => {
+        setTheme(nextTheme);
+      });
+      document.documentElement.setAttribute("data-theme", nextTheme);
+    });
+
+    transition.ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 620,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          pseudoElement: "::view-transition-new(root)",
+        },
+      );
+    });
+  };
+
+  const navigateView = (next: ViewMode) => {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    const url = new URL(window.location.href);
+    if (next === "workstation") {
+      url.searchParams.set("view", "console");
+    } else {
+      url.searchParams.delete("view");
+    }
+    window.history.replaceState({}, "", url.toString());
+  };
 
   const refreshAll = useCallback(async (overrideVault?: string, overrideRuleId?: number) => {
     try {
@@ -281,17 +371,18 @@ export default function App() {
 
   return (
     <div className="workstation">
-      {/* TOP EXECUTIVE COMMAND BAR */}
+      {/* CLEAN, MINIMAL TOP NAV BAR */}
       <header className="command-bar">
-        <div className="brand-cluster">
+        <button
+          type="button"
+          className="brand-cluster brand-btn"
+          onClick={() => navigateView("overview")}
+        >
           <div className="brand-emblem">
-            <Orbit size={19} />
+            <Orbit size={18} />
           </div>
-          <div>
-            <h1 className="brand-title">APOGEE</h1>
-            <p className="brand-sub">Bounded Autonomy Command Workstation · Stellar Smart Accounts v0.8</p>
-          </div>
-        </div>
+          <span className="brand-title">APOGEE</span>
+        </button>
 
         <nav className="view-switch" aria-label="Workspace navigation">
           <button
@@ -309,86 +400,38 @@ export default function App() {
         </nav>
 
         <div className="command-actions">
-          {vaultAddress && (
-            <div className="vault-pill mono">
-              <span style={{ color: "var(--text-muted)" }}>VAULT</span>
-              <span>{shortAddr(vaultAddress)}</span>
-              <button className="icon-btn" onClick={copyVaultAddress} title="Copy Vault Contract ID">
-                {copiedVault ? <Check size={12} /> : <Copy size={12} />}
-              </button>
-              <a
-                className="icon-btn"
-                href={`https://stellar.expert/explorer/testnet/contract/${vaultAddress}`}
-                target="_blank"
-                rel="noreferrer"
-                title="Open Vault on Stellar Expert"
-              >
-                <ExternalLink size={12} />
-              </a>
-            </div>
-          )}
-
-          <span className="pill pill-live">
-            <span className="live-dot" />
-            Testnet
-          </span>
-
-          {health && (
-            <span
-              className={`pill ${
-                health.settlementMode === "openzeppelin-channels" ? "pill-channels" : "pill-warn"
-              }`}
-            >
-              <Zap size={12} />
-              {health.settlementMode === "openzeppelin-channels"
-                ? "OZ Channels"
-                : "Sponsor Fallback"}
-            </span>
-          )}
-
           <button
-            className="btn btn-sm"
-            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-            title="Toggle Dark / Light Theme"
+            className="btn btn-sm theme-toggle-btn"
+            onClick={handleToggleTheme}
+            title="Toggle Dark / Light Theme (Radial Reveal)"
           >
             {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
             {theme === "dark" ? "Light" : "Dark"}
           </button>
 
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={handleBootstrap}
-            disabled={busyAction !== null}
-          >
-            {activeRuleId !== null ? <Plus size={13} /> : <Play size={13} />}
-            {busyAction === "bootstrap"
-              ? "Deploying…"
-              : activeRuleId !== null
-                ? "Add Agent Orbit"
-                : "1-Click Judge Sandbox"}
-          </button>
-
-          {snapshot && (
+          {view === "overview" ? (
             <button
-              className={`btn btn-sm ${isFrozen ? "btn-ok" : "btn-danger"}`}
-              onClick={handleToggleFreeze}
+              className="btn btn-primary btn-sm"
+              onClick={() => navigateView("workstation")}
+            >
+              Launch App <ArrowRight size={13} />
+            </button>
+          ) : (
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={handleBootstrap}
               disabled={busyAction !== null}
             >
-              {isFrozen ? <Unlock size={13} /> : <Lock size={13} />}
-              {isFrozen ? "Unfreeze" : "Kill-Switch"}
+              {activeRuleId !== null ? <Plus size={13} /> : <Play size={13} />}
+              {busyAction === "bootstrap"
+                ? "Deploying…"
+                : activeRuleId !== null
+                  ? "Add Agent Orbit"
+                  : "1-Click Judge Sandbox"}
             </button>
           )}
         </div>
       </header>
-
-      {toast && (
-        <div className={`status-banner ${toast.kind === "info" ? "" : toast.kind}`}>
-          <span>{toast.text}</span>
-          <button className="btn btn-sm" onClick={() => refreshAll()}>
-            <RefreshCw size={12} /> Sync
-          </button>
-        </div>
-      )}
 
       {view === "overview" ? (
         <LandingView
@@ -401,245 +444,314 @@ export default function App() {
           busy={busyAction !== null}
         />
       ) : (
-        /* 3-COLUMN EXECUTIVE WORKSTATION */
-        <div className="workstation-grid">
-        {/* LEFT COLUMN: On-Chain Policy & Orbit Guardrails */}
-        <aside>
-          <section className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <Orbit size={14} /> Policy &amp; Orbit Guardrails
-              </h2>
-            </div>
-
-            {health && health.orbits.length > 0 && (
-              <div className="orbit-tabs">
-                {health.orbits.map((o) => (
-                  <button
-                    key={o.contextRuleId}
-                    className={`orbit-tab ${activeRuleId === o.contextRuleId ? "active" : ""}`}
-                    onClick={() => handleSelectOrbit(o.contextRuleId)}
-                    disabled={busyAction !== null}
-                  >
-                    {o.name} #{o.contextRuleId}
+        <div ref={workstationRef}>
+          {/* DEDICATED MISSION CONTROL SUB-TOOLBAR (Keeps Top Nav Clean) */}
+          <div className="ws-toolbar ws-animate">
+            <div className="ws-toolbar-left">
+              {vaultAddress && (
+                <div className="vault-pill mono">
+                  <span style={{ color: "var(--text-muted)" }}>VAULT</span>
+                  <span>{shortAddr(vaultAddress)}</span>
+                  <button className="icon-btn" onClick={copyVaultAddress} title="Copy Vault Contract ID">
+                    {copiedVault ? <Check size={12} /> : <Copy size={12} />}
                   </button>
-                ))}
-              </div>
-            )}
+                  <a
+                    className="icon-btn"
+                    href={`https://stellar.expert/explorer/testnet/contract/${vaultAddress}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open Vault on Stellar Expert"
+                  >
+                    <ExternalLink size={12} />
+                  </a>
+                </div>
+              )}
 
-            <OrbitGauge
-              spentStroops={snapshot?.orbit.spentInWindow ?? "0"}
-              dailyCapStroops={snapshot?.orbit.dailyCap ?? "6000000"}
-              frozen={isFrozen}
-              ruleId={activeRuleId}
-            />
+              <span className="pill pill-live">
+                <span className="live-dot" />
+                Stellar Testnet
+              </span>
 
-            <div className="metrics-grid">
-              <div className="metric-cell">
-                <div className="metric-label">Vault</div>
-                <div className="metric-val mono">
-                  {snapshot ? `${formatUsdc(snapshot.balances.vault)}` : "—"}
-                </div>
-              </div>
-              <div className="metric-cell">
-                <div className="metric-label">Remaining</div>
-                <div className="metric-val mono">
-                  {snapshot ? `${formatUsdc(snapshot.orbit.remainingBudget)}` : "—"}
-                </div>
-              </div>
-              <div className="metric-cell">
-                <div className="metric-label">Per-Call</div>
-                <div className="metric-val mono">
-                  {snapshot ? `${formatUsdc(snapshot.orbit.perCallCap)}` : "—"}
-                </div>
-              </div>
+              {health && (
+                <span
+                  className={`pill ${
+                    health.settlementMode === "openzeppelin-channels" ? "pill-channels" : "pill-warn"
+                  }`}
+                >
+                  <Zap size={12} />
+                  {health.settlementMode === "openzeppelin-channels"
+                    ? "OZ Channels"
+                    : "Sponsor Fallback"}
+                </span>
+              )}
             </div>
 
             {snapshot && (
-              <form className="limits-form" onSubmit={handleUpdateLimits}>
-                <div className="field">
-                  <label htmlFor="dailyCap">Daily (aUSDC)</label>
-                  <input
-                    id="dailyCap"
-                    type="number"
-                    step="0.05"
-                    min="0.05"
-                    value={dailyCapInput}
-                    onChange={(e) => setDailyCapInput(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="perCallCap">Per-Call</label>
-                  <input
-                    id="perCallCap"
-                    type="number"
-                    step="0.05"
-                    min="0.05"
-                    value={perCallInput}
-                    onChange={(e) => setPerCallInput(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="btn btn-sm" disabled={busyAction !== null} style={{ height: 34 }}>
-                  <SlidersHorizontal size={12} /> Set
-                </button>
-              </form>
+              <button
+                className={`btn btn-sm ${isFrozen ? "btn-ok" : "btn-danger"}`}
+                onClick={handleToggleFreeze}
+                disabled={busyAction !== null}
+              >
+                {isFrozen ? <Unlock size={13} /> : <Lock size={13} />}
+                {isFrozen ? "Unfreeze Orbit" : "Emergency Kill-Switch"}
+              </button>
             )}
-          </section>
+          </div>
 
-          {snapshot && (
-            <section className="card">
-              <div className="card-header">
-                <h2 className="card-title">Merchant Allowlist</h2>
-                <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                  {snapshot.orbit.allowedMerchants.length} approved
-                </span>
-              </div>
-              <div className="merchant-list">
-                {snapshot.orbit.allowedMerchants.map((m) => (
-                  <div className="merchant-row" key={m}>
-                    <span className="mono">{shortAddr(m)}</span>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      <a
-                        className="icon-btn"
-                        href={`https://stellar.expert/explorer/testnet/account/${m}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="View on Stellar Expert"
-                      >
-                        <ExternalLink size={12} />
-                      </a>
-                      <button
-                        className="btn btn-danger btn-sm"
-                        style={{ padding: "3px 7px" }}
-                        onClick={() => handleRemoveMerchant(m)}
-                        disabled={busyAction !== null}
-                        title="Revoke merchant on-chain"
-                      >
-                        <Trash2 size={11} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </aside>
-
-        {/* CENTER COLUMN: Autonomous Agent Workspace */}
-        <main>
-          <AgentWorkspace
-            health={health}
-            snapshot={snapshot}
-            onRefresh={() => refreshAll()}
-            onApproveMerchant={handleApproveMerchant}
-            disabled={busyAction !== null}
-          />
-        </main>
-
-        {/* RIGHT COLUMN: Cryptographic Audit Feed + CLI + Deployed Contracts */}
-        <aside className="col-audit">
-          <section className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <Activity size={14} /> Settlement &amp; Policy Audit Feed
-              </h2>
-              <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                {events.length} events
-              </span>
+          {toast && (
+            <div className={`status-banner ${toast.kind === "info" ? "" : toast.kind}`}>
+              <span>{toast.text}</span>
+              <button className="btn btn-sm" onClick={() => refreshAll()}>
+                <RefreshCw size={12} /> Sync
+              </button>
             </div>
-
-            {events.length === 0 ? (
-              <div className="empty-box">
-                On-chain settlements and <span className="mono">ApogeePolicy</span> aborts will
-                stream here with protocol tags and Stellar Expert links.
-              </div>
-            ) : (
-              <div className="audit-list">
-                {events.map((ev) => (
-                  <div className={`audit-row ${ev.status}`} key={ev.id}>
-                    <div className="audit-top">
-                      <span>
-                        {ev.status === "settled" ? (
-                          <CheckCircle2
-                            size={13}
-                            style={{ color: "var(--status-ok)", verticalAlign: "-2px", marginRight: 5 }}
-                          />
-                        ) : (
-                          <ShieldAlert
-                            size={13}
-                            style={{ color: "var(--status-err)", verticalAlign: "-2px", marginRight: 5 }}
-                          />
-                        )}
-                        {ev.merchantName}
-                      </span>
-                      <span className="mono">{formatUsdc(ev.amount)}</span>
-                    </div>
-
-                    <div className="audit-sub mono">
-                      <span className={`tag ${ev.protocol === "mpp" ? "tag-mpp" : "tag-x402"}`}>
-                        {ev.protocol || "x402"}
-                      </span>
-                      <span className={`tag ${ev.status === "settled" ? "tag-200" : "tag-402"}`}>
-                        {ev.status === "settled" ? "200 OK" : "402 BLOCKED"}
-                      </span>
-                      {ev.status === "settled" && ev.explorerUrl ? (
-                        <a href={ev.explorerUrl} target="_blank" rel="noreferrer">
-                          {shortAddr(ev.txHash || "")} <ExternalLink size={10} />
-                        </a>
-                      ) : (
-                        <span style={{ color: "var(--status-err-text)" }}>
-                          #{ev.policyErrorCode ?? "ERR"} {ev.policyErrorName ?? "Rejected"}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {snapshot?.cliSnippet && (
-            <section className="card">
-              <div className="card-header">
-                <h2 className="card-title">
-                  <Terminal size={14} /> CLI Session (`stellar-apogee`)
-                </h2>
-                <button className="btn btn-sm" onClick={copyCli}>
-                  {copiedCli ? <Check size={12} /> : <Copy size={12} />}
-                  {copiedCli ? "Copied" : "Copy"}
-                </button>
-              </div>
-              <div className="cli-snippet">{snapshot.cliSnippet}</div>
-            </section>
           )}
 
-          {health && (
-            <section className="card">
-              <div className="card-header">
-                <h2 className="card-title">Verified Testnet Contracts</h2>
-              </div>
-              <div className="contract-list mono">
-                {[
-                  { label: "ApogeePolicy", id: health.contracts.policy },
-                  { label: "Smart Vault", id: vaultAddress },
-                  { label: "Ed25519 Verifier", id: health.contracts.verifier },
-                  { label: "Demo USDC", id: health.contracts.demoUsdc },
-                ].map((c) => (
-                  <div className="contract-item" key={c.label}>
-                    <span style={{ color: "var(--text-secondary)" }}>{c.label}</span>
-                    <a
-                      href={`https://stellar.expert/explorer/testnet/contract/${c.id}`}
-                      target="_blank"
-                      rel="noreferrer"
+          {/* 3-COLUMN EXECUTIVE WORKSTATION */}
+          <div className="workstation-grid">
+            {/* LEFT COLUMN: On-Chain Policy & Orbit Guardrails */}
+            <aside className="ws-animate">
+              <section className="card">
+                <div className="card-header">
+                  <h2 className="card-title">
+                    <Orbit size={14} /> Policy &amp; Orbit Guardrails
+                  </h2>
+                </div>
+
+                {health && health.orbits.length > 0 && (
+                  <div className="orbit-tabs">
+                    {health.orbits.map((o) => (
+                      <button
+                        key={o.contextRuleId}
+                        className={`orbit-tab ${activeRuleId === o.contextRuleId ? "active" : ""}`}
+                        onClick={() => handleSelectOrbit(o.contextRuleId)}
+                        disabled={busyAction !== null}
+                      >
+                        {o.name} #{o.contextRuleId}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <OrbitGauge
+                  spentStroops={snapshot?.orbit.spentInWindow ?? "0"}
+                  dailyCapStroops={snapshot?.orbit.dailyCap ?? "6000000"}
+                  frozen={isFrozen}
+                  ruleId={activeRuleId}
+                />
+
+                <div className="metrics-grid">
+                  <div className="metric-cell">
+                    <div className="metric-label">Vault</div>
+                    <div className="metric-val mono">
+                      {snapshot ? `${formatUsdc(snapshot.balances.vault)}` : "—"}
+                    </div>
+                  </div>
+                  <div className="metric-cell">
+                    <div className="metric-label">Remaining</div>
+                    <div className="metric-val mono">
+                      {snapshot ? `${formatUsdc(snapshot.orbit.remainingBudget)}` : "—"}
+                    </div>
+                  </div>
+                  <div className="metric-cell">
+                    <div className="metric-label">Per-Call</div>
+                    <div className="metric-val mono">
+                      {snapshot ? `${formatUsdc(snapshot.orbit.perCallCap)}` : "—"}
+                    </div>
+                  </div>
+                </div>
+
+                {snapshot && (
+                  <form className="limits-form" onSubmit={handleUpdateLimits}>
+                    <div className="field">
+                      <label htmlFor="dailyCap">Daily (aUSDC)</label>
+                      <input
+                        id="dailyCap"
+                        type="number"
+                        step="0.05"
+                        min="0.05"
+                        value={dailyCapInput}
+                        onChange={(e) => setDailyCapInput(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="perCallCap">Per-Call</label>
+                      <input
+                        id="perCallCap"
+                        type="number"
+                        step="0.05"
+                        min="0.05"
+                        value={perCallInput}
+                        onChange={(e) => setPerCallInput(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="btn btn-sm"
+                      disabled={busyAction !== null}
+                      style={{ height: 34 }}
                     >
-                      {shortAddr(c.id)} <ExternalLink size={10} />
-                    </a>
+                      <SlidersHorizontal size={12} /> Set
+                    </button>
+                  </form>
+                )}
+              </section>
+
+              {snapshot && (
+                <section className="card">
+                  <div className="card-header">
+                    <h2 className="card-title">Merchant Allowlist</h2>
+                    <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                      {snapshot.orbit.allowedMerchants.length} approved
+                    </span>
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </aside>
+                  <div className="merchant-list">
+                    {snapshot.orbit.allowedMerchants.map((m) => (
+                      <div className="merchant-row" key={m}>
+                        <span className="mono">{shortAddr(m)}</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <a
+                            className="icon-btn"
+                            href={`https://stellar.expert/explorer/testnet/account/${m}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="View on Stellar Expert"
+                          >
+                            <ExternalLink size={12} />
+                          </a>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            style={{ padding: "3px 7px" }}
+                            onClick={() => handleRemoveMerchant(m)}
+                            disabled={busyAction !== null}
+                            title="Revoke merchant on-chain"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </aside>
+
+            {/* CENTER COLUMN: Autonomous Agent Workspace */}
+            <main className="ws-animate">
+              <AgentWorkspace
+                health={health}
+                snapshot={snapshot}
+                onRefresh={() => refreshAll()}
+                onApproveMerchant={handleApproveMerchant}
+                disabled={busyAction !== null}
+              />
+            </main>
+
+            {/* RIGHT COLUMN: Cryptographic Audit Feed + CLI + Deployed Contracts */}
+            <aside className="col-audit ws-animate">
+              <section className="card">
+                <div className="card-header">
+                  <h2 className="card-title">
+                    <Activity size={14} /> Settlement &amp; Policy Audit Feed
+                  </h2>
+                  <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                    {events.length} events
+                  </span>
+                </div>
+
+                {events.length === 0 ? (
+                  <div className="empty-box">
+                    On-chain settlements and <span className="mono">ApogeePolicy</span> aborts will
+                    stream here with protocol tags and Stellar Expert links.
+                  </div>
+                ) : (
+                  <div className="audit-list">
+                    {events.map((ev) => (
+                      <div className={`audit-row ${ev.status}`} key={ev.id}>
+                        <div className="audit-top">
+                          <span>
+                            {ev.status === "settled" ? (
+                              <CheckCircle2
+                                size={13}
+                                style={{ color: "var(--status-ok)", verticalAlign: "-2px", marginRight: 5 }}
+                              />
+                            ) : (
+                              <ShieldAlert
+                                size={13}
+                                style={{ color: "var(--status-err)", verticalAlign: "-2px", marginRight: 5 }}
+                              />
+                            )}
+                            {ev.merchantName}
+                          </span>
+                          <span className="mono">{formatUsdc(ev.amount)}</span>
+                        </div>
+
+                        <div className="audit-sub mono">
+                          <span className={`tag ${ev.protocol === "mpp" ? "tag-mpp" : "tag-x402"}`}>
+                            {ev.protocol || "x402"}
+                          </span>
+                          <span className={`tag ${ev.status === "settled" ? "tag-200" : "tag-402"}`}>
+                            {ev.status === "settled" ? "200 OK" : "402 BLOCKED"}
+                          </span>
+                          {ev.status === "settled" && ev.explorerUrl ? (
+                            <a href={ev.explorerUrl} target="_blank" rel="noreferrer">
+                              {shortAddr(ev.txHash || "")} <ExternalLink size={10} />
+                            </a>
+                          ) : (
+                            <span style={{ color: "var(--status-err-text)" }}>
+                              #{ev.policyErrorCode ?? "ERR"} {ev.policyErrorName ?? "Rejected"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {snapshot?.cliSnippet && (
+                <section className="card">
+                  <div className="card-header">
+                    <h2 className="card-title">
+                      <Terminal size={14} /> CLI Session (`stellar-apogee`)
+                    </h2>
+                    <button className="btn btn-sm" onClick={copyCli}>
+                      {copiedCli ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedCli ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                  <div className="cli-snippet">{snapshot.cliSnippet}</div>
+                </section>
+              )}
+
+              {health && (
+                <section className="card">
+                  <div className="card-header">
+                    <h2 className="card-title">Verified Testnet Contracts</h2>
+                  </div>
+                  <div className="contract-list mono">
+                    {[
+                      { label: "ApogeePolicy", id: health.contracts.policy },
+                      { label: "Smart Vault", id: vaultAddress },
+                      { label: "Ed25519 Verifier", id: health.contracts.verifier },
+                      { label: "Demo USDC", id: health.contracts.demoUsdc },
+                    ].map((c) => (
+                      <div className="contract-item" key={c.label}>
+                        <span style={{ color: "var(--text-secondary)" }}>{c.label}</span>
+                        <a
+                          href={`https://stellar.expert/explorer/testnet/contract/${c.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {shortAddr(c.id)} <ExternalLink size={10} />
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </aside>
+          </div>
         </div>
       )}
     </div>
