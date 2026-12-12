@@ -1,12 +1,15 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   ArrowRight,
+  Bot,
   ExternalLink,
+  Gauge,
+  KeyRound,
   Lock,
   Orbit,
   Play,
+  ShieldAlert,
   ShieldCheck,
-  Terminal,
   Zap,
 } from "lucide-react";
 import { HealthResponse, shortAddr } from "../types";
@@ -18,346 +21,230 @@ interface LandingViewProps {
   busy: boolean;
 }
 
+const FLOW_STEPS = [
+  {
+    id: "agent",
+    step: "01",
+    label: "AI Agent",
+    sub: "Scoped Ed25519 Key",
+    detail:
+      "The agent holds only a restricted Ed25519 session key (zero XLM, zero master owner access) via stellar-apogee CLI or the Mission Control runner.",
+  },
+  {
+    id: "paywall",
+    step: "02",
+    label: "x402 / MPP Paywall",
+    sub: "HTTP 402 Negotiation",
+    detail:
+      "Auto-detects x402 v2 (PAYMENT-REQUIRED) and MPP (WWW-Authenticate: Payment) challenges, then builds a SEP-41 transfer(vault -> merchant, amount) AuthEntry.",
+  },
+  {
+    id: "account",
+    step: "03",
+    label: "OZ Smart Account v0.8",
+    sub: "AuthDigestPreimage",
+    detail:
+      "ApogeeAccount.__check_auth verifies the agent's external Ed25519 signature over the Protocol 30 AuthDigestPreimage bound to the agent's ContextRule.",
+  },
+  {
+    id: "policy",
+    step: "04",
+    label: "ApogeePolicy.enforce()",
+    sub: "Fail-Closed Guardrails",
+    detail:
+      "Atomically validates rolling 24h cap (#4004), per-call cap (#4003), merchant allowlist (#4005), expiry (#4002), and kill-switch (#4001) on-chain.",
+  },
+  {
+    id: "channels",
+    step: "05",
+    label: "OpenZeppelin Channels",
+    sub: "Gasless Settlement",
+    detail:
+      "Sponsors XLM fees via parallel channel accounts on Stellar Testnet (~4s finality) and returns HTTP 200 OK with a verifiable Stellar Expert tx hash.",
+  },
+];
+
 export const LandingView: React.FC<LandingViewProps> = ({
   health,
   onLaunchWorkstation,
   onLaunchAndBootstrap,
   busy,
 }) => {
+  const [activeStepId, setActiveStepId] = useState<string>("policy");
+  const activeStep = FLOW_STEPS.find((s) => s.id === activeStepId) ?? FLOW_STEPS[3];
+
   return (
     <div className="landing-wrap">
-      {/* HERO FOLD */}
-      <section className="hero-grid">
-        <div className="hero-copy">
+      {/* HERO SECTION */}
+      <section className="hero-banner">
+        <div className="hero-top-row">
           <div className="eyebrow mono">
             <Orbit size={13} />
-            STELLAR SMART ACCOUNTS V0.8 · X402 + MPP · OPENZEPPELIN CHANNELS
+            STELLAR HACKS: FULL ORBIT · OPENZEPPELIN SMART ACCOUNTS V0.8
           </div>
-          <h2 className="hero-headline">
-            Bounded Autonomy for AI Agent Payments on Stellar.
-          </h2>
-          <p className="hero-lead">
-            In orbital mechanics, <strong>apogee</strong> is the hard outer limit of an orbit. In
-            Web3, it is the hard on-chain limit of what your AI agent is allowed to spend. Give
-            agents scoped session keys for <strong>x402</strong> and <strong>MPP</strong> APIs
-            without ever handing over a blank check.
-          </p>
-
-          <div className="hero-ctas">
-            <button className="btn btn-primary hero-btn" onClick={onLaunchWorkstation}>
-              Launch Mission Control <ArrowRight size={15} />
-            </button>
-            <button
-              className="btn hero-btn"
-              onClick={onLaunchAndBootstrap}
-              disabled={busy}
-            >
-              <Play size={14} /> 1-Click Judge Sandbox
-            </button>
-          </div>
-
-          <div className="hero-proof-row mono">
-            <span>10/10 Rust Contract Tests</span>
-            <span>•</span>
-            <span>Protocol 30 AuthDigestPreimage</span>
-            <span>•</span>
-            <span>Zero XLM Held by Agent</span>
-          </div>
+          <span className="pill pill-live">
+            <span className="live-dot" />
+            Stellar Testnet Live ·{" "}
+            {health?.settlementMode === "openzeppelin-channels"
+              ? "OpenZeppelin Channels"
+              : "Testnet Sponsor"}
+          </span>
         </div>
 
-        {/* ORBITAL ARCHITECTURE SCHEMATIC */}
-        <div className="card schematic-card">
-          <div className="card-header" style={{ marginBottom: 10 }}>
-            <span className="card-title">On-Chain Enforcement Topology</span>
-            <span className="pill pill-live">
-              <span className="live-dot" /> Live Testnet
-            </span>
-          </div>
+        <h2 className="hero-headline">
+          Bounded Autonomy for AI Agent Payments on Stellar.
+        </h2>
+        <p className="hero-lead">
+          In orbital mechanics, <strong>apogee</strong> is the hard outer limit of an orbit. In
+          Web3, it is the hard on-chain limit of what your AI agent is allowed to spend. Let AI
+          agents pay <strong>x402</strong> and <strong>MPP</strong> APIs gaslessly in USDC—without
+          ever giving them a blank check.
+        </p>
 
-          <svg
-            viewBox="0 0 460 280"
-            width="100%"
-            style={{ display: "block" }}
-            aria-label="Apogee on-chain enforcement architecture diagram"
+        <div className="hero-ctas">
+          <button
+            className="btn btn-primary hero-btn"
+            onClick={onLaunchAndBootstrap}
+            disabled={busy}
           >
-            {/* Elliptical orbit guides */}
-            <ellipse
-              cx="230"
-              cy="140"
-              rx="196"
-              ry="108"
-              fill="none"
-              stroke="var(--gauge-ring)"
-              strokeWidth="1.2"
-              strokeDasharray="4 6"
-            />
-            <ellipse
-              cx="230"
-              cy="140"
-              rx="132"
-              ry="72"
-              fill="none"
-              stroke="var(--accent-primary-border)"
-              strokeWidth="1"
-              strokeDasharray="2 5"
-            />
+            <Play size={14} /> Launch 1-Click Judge Sandbox
+          </button>
+          <button className="btn hero-btn" onClick={onLaunchWorkstation}>
+            Open Mission Control <ArrowRight size={15} />
+          </button>
+        </div>
 
-            {/* Node 1: Human Owner Vault */}
-            <rect
-              x="18"
-              y="22"
-              width="175"
-              height="60"
-              rx="9"
-              fill="var(--bg-inset)"
-              stroke="var(--accent-primary-border)"
-              strokeWidth="1.3"
-            />
-            <text
-              x="32"
-              y="45"
-              fill="var(--accent-primary)"
-              fontSize="10"
-              fontWeight="700"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              1. SMART ACCOUNT VAULT
-            </text>
-            <text
-              x="32"
-              y="66"
-              fill="var(--text-primary)"
-              fontSize="11.5"
-              fontWeight="600"
-              fontFamily="Space Grotesk, sans-serif"
-            >
-              OZ v0.8 · Owner Master Key
-            </text>
-
-            {/* Arrow 1 -> 2 */}
-            <line
-              x1="193"
-              y1="52"
-              x2="255"
-              y2="52"
-              stroke="var(--accent-primary)"
-              strokeWidth="1.6"
-              strokeDasharray="4 3"
-            />
-            <polygon points="255,47 265,52 255,57" fill="var(--accent-primary)" />
-
-            {/* Node 2: ApogeePolicy Guardrail */}
-            <rect
-              x="266"
-              y="18"
-              width="176"
-              height="70"
-              rx="9"
-              fill="var(--status-warn-soft)"
-              stroke="var(--status-warn-border)"
-              strokeWidth="1.5"
-            />
-            <text
-              x="280"
-              y="40"
-              fill="var(--status-warn)"
-              fontSize="10"
-              fontWeight="700"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              2. APOGEE POLICY LEASH
-            </text>
-            <text
-              x="280"
-              y="58"
-              fill="var(--text-primary)"
-              fontSize="10.5"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              #4004 Daily Cap · #4003 Max
-            </text>
-            <text
-              x="280"
-              y="74"
-              fill="var(--text-primary)"
-              fontSize="10.5"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              #4005 Allowlist · #4001 Freeze
-            </text>
-
-            {/* Vertical Arrow 2 -> 3 */}
-            <line
-              x1="354"
-              y1="88"
-              x2="354"
-              y2="180"
-              stroke="var(--status-ok)"
-              strokeWidth="1.6"
-            />
-            <polygon points="349,179 354,189 359,179" fill="var(--status-ok)" />
-            <text
-              x="364"
-              y="142"
-              fill="var(--status-ok)"
-              fontSize="9.5"
-              fontWeight="600"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              __check_auth
-            </text>
-
-            {/* Node 3: Gasless Relayer */}
-            <rect
-              x="246"
-              y="192"
-              width="196"
-              height="66"
-              rx="9"
-              fill="var(--status-ok-soft)"
-              stroke="var(--status-ok-border)"
-              strokeWidth="1.4"
-            />
-            <text
-              x="260"
-              y="214"
-              fill="var(--status-ok)"
-              fontSize="10"
-              fontWeight="700"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              3. GASLESS SETTLEMENT
-            </text>
-            <text
-              x="260"
-              y="233"
-              fill="var(--text-primary)"
-              fontSize="11.5"
-              fontWeight="600"
-              fontFamily="Space Grotesk, sans-serif"
-            >
-              OpenZeppelin Channels
-            </text>
-            <text
-              x="260"
-              y="248"
-              fill="var(--text-secondary)"
-              fontSize="9.5"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              200 OK · Stellar Testnet ~4s
-            </text>
-
-            {/* Node 4: Scoped AI Agent */}
-            <rect
-              x="18"
-              y="192"
-              width="184"
-              height="66"
-              rx="9"
-              fill="var(--accent-mpp-soft)"
-              stroke="var(--accent-mpp-border)"
-              strokeWidth="1.4"
-            />
-            <text
-              x="32"
-              y="214"
-              fill="var(--accent-mpp)"
-              fontSize="10"
-              fontWeight="700"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              AI AGENT (CLI / RUNNER)
-            </text>
-            <text
-              x="32"
-              y="233"
-              fill="var(--text-primary)"
-              fontSize="11.5"
-              fontWeight="600"
-              fontFamily="Space Grotesk, sans-serif"
-            >
-              Scoped Ed25519 Session
-            </text>
-            <text
-              x="32"
-              y="248"
-              fill="var(--text-secondary)"
-              fontSize="9.5"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              x402 + MPP · Zero XLM
-            </text>
-
-            {/* Arrow 4 -> 3 */}
-            <line
-              x1="202"
-              y1="225"
-              x2="236"
-              y2="225"
-              stroke="var(--accent-mpp)"
-              strokeWidth="1.6"
-            />
-            <polygon points="235,220 245,225 235,230" fill="var(--accent-mpp)" />
-          </svg>
+        <div className="hero-proof-row mono">
+          <span>10/10 Soroban Rust Tests</span>
+          <span>•</span>
+          <span>Unified x402 + MPP CLI</span>
+          <span>•</span>
+          <span>Zero XLM Held by Agent</span>
+          <span>•</span>
+          <span>Deep link: ?view=console</span>
         </div>
       </section>
 
-      {/* FOLD 2: THREE CRYPTOGRAPHIC GUARDRAILS */}
-      <section className="pillars-grid">
-        <div className="card pillar-card">
-          <div className="pillar-icon warn">
-            <ShieldCheck size={17} />
+      {/* INTERACTIVE 5-STEP CRYPTOGRAPHIC ARCHITECTURE FLOW */}
+      <section className="card flow-card">
+        <div className="card-header">
+          <h3 className="card-title">
+            <KeyRound size={14} /> Cryptographic Execution Path (Click Any Stage to Inspect)
+          </h3>
+          <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+            Stage {activeStep.step} / 05
+          </span>
+        </div>
+
+        <div className="flow-track">
+          {FLOW_STEPS.map((node, idx) => (
+            <React.Fragment key={node.id}>
+              <button
+                type="button"
+                className={`flow-node ${activeStepId === node.id ? "active" : ""}`}
+                onClick={() => setActiveStepId(node.id)}
+              >
+                <span className="flow-step-num mono">{node.step}</span>
+                <strong>{node.label}</strong>
+                <span className="flow-sub mono">{node.sub}</span>
+              </button>
+              {idx < FLOW_STEPS.length - 1 && (
+                <ArrowRight size={15} className="flow-arrow" aria-hidden="true" />
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+
+        <div className="flow-detail">
+          <span className="tag tag-x402">{activeStep.label}</span>
+          <p>{activeStep.detail}</p>
+        </div>
+      </section>
+
+      {/* 4 HARD ON-CHAIN GUARDRAILS GRID */}
+      <section className="guardrails-grid">
+        <div className="card guardrail-card">
+          <div className="guardrail-top">
+            <div className="pillar-icon warn">
+              <Orbit size={16} />
+            </div>
+            <span className="tag tag-402">#4004</span>
           </div>
-          <h3>Rolling 24h Apogee Ceiling</h3>
+          <h3>Rolling 24h Apogee Cap</h3>
           <p>
-            Enforces hard rolling-window daily spend caps (<span className="mono">#4004</span>) and
-            per-request ceilings (<span className="mono">#4003</span>) inside Soroban{" "}
-            <span className="mono">__check_auth</span>. Runaway retry loops fail closed before a
-            single excess cent leaves the vault.
+            Tracks cumulative spend across a rolling 17,280-ledger window. Runaway retry loops fail
+            closed inside <span className="mono">__check_auth</span> the instant they cross the
+            ceiling.
           </p>
         </div>
 
-        <div className="card pillar-card">
-          <div className="pillar-icon err">
-            <Lock size={17} />
+        <div className="card guardrail-card">
+          <div className="guardrail-top">
+            <div className="pillar-icon cyan">
+              <Gauge size={16} />
+            </div>
+            <span className="tag tag-x402">#4003</span>
           </div>
-          <h3>Merchant Allowlist &amp; JIT Escalation</h3>
+          <h3>Per-Call Ceiling</h3>
           <p>
-            Inspects every SEP-41 <span className="mono">transfer(from, to, amount)</span>{" "}
-            destination on-chain. Prompt-injected calls to unknown merchants abort with{" "}
-            <span className="mono">#4005</span> and pause for 1-click owner approval or denial.
+            Caps maximum single-request payment size so a mispriced API quote or single bad tool
+            call can never consume an agent&apos;s entire daily allowance in one shot.
           </p>
         </div>
 
-        <div className="card pillar-card">
-          <div className="pillar-icon cyan">
-            <Terminal size={17} />
+        <div className="card guardrail-card">
+          <div className="guardrail-top">
+            <div className="pillar-icon err">
+              <ShieldAlert size={16} />
+            </div>
+            <span className="tag tag-402">#4005</span>
           </div>
-          <h3>Unified x402 + MPP CLI &amp; Skill</h3>
+          <h3>Merchant Allowlist + JIT</h3>
           <p>
-            <span className="mono">stellar-apogee pay &lt;url&gt;</span> auto-detects both{" "}
-            <strong>x402 v2</strong> and <strong>MPP</strong> (<span className="mono">WWW-Authenticate: Payment</span>)
-            challenges, signs detached v0.8 auth entries, and settles gaslessly via OpenZeppelin Channels.
+            Inspects every SEP-41 <span className="mono">transfer()</span> destination on-chain.
+            Unapproved merchants abort immediately and escalate for 1-click owner approval.
+          </p>
+        </div>
+
+        <div className="card guardrail-card">
+          <div className="guardrail-top">
+            <div className="pillar-icon ok">
+              <Lock size={16} />
+            </div>
+            <span className="tag tag-200">#4001</span>
+          </div>
+          <h3>Instant Kill-Switch</h3>
+          <p>
+            Owner-authorized <span className="mono">set_frozen(true)</span> halts an agent orbit in
+            one ledger without rotating master keys or touching other active agent sessions.
           </p>
         </div>
       </section>
 
-      {/* LIVE TESTNET VERIFICATION STRIP */}
+      {/* VERIFIED LIVE TESTNET CONTRACTS */}
       {health && (
         <section className="card verify-strip">
           <div className="verify-strip-head">
             <span className="card-title">
-              <Zap size={14} /> Verified Live Stellar Testnet Contracts
+              <ShieldCheck size={14} /> Verified Live Stellar Testnet Contracts
             </span>
-            <button className="btn btn-primary btn-sm" onClick={onLaunchWorkstation}>
-              Open Live Workstation <ArrowRight size={13} />
-            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="btn btn-sm" onClick={onLaunchWorkstation}>
+                <Bot size={13} /> Open Workstation
+              </button>
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={onLaunchAndBootstrap}
+                disabled={busy}
+              >
+                <Zap size={13} /> Run Judge Sandbox
+              </button>
+            </div>
           </div>
           <div className="verify-strip-grid mono">
             {[
-              { label: "ApogeePolicy", id: health.contracts.policy },
-              { label: "Default Vault", id: health.contracts.defaultVault },
+              { label: "ApogeePolicy (v0.8)", id: health.contracts.policy },
+              { label: "Default Vault (C...)", id: health.contracts.defaultVault },
               { label: "Ed25519 Verifier", id: health.contracts.verifier },
               { label: "Demo USDC (aUSDC)", id: health.contracts.demoUsdc },
             ].map((c) => (

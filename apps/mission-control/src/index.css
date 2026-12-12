@@ -803,26 +803,23 @@ button:disabled {
 .landing-wrap {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
-.hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
-  gap: 24px;
-  align-items: center;
-  padding: 26px 28px;
+.hero-banner {
+  padding: 28px 30px;
   border-radius: 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
 }
 
-@media (max-width: 960px) {
-  .hero-grid {
-    grid-template-columns: 1fr;
-    padding: 20px;
-  }
+.hero-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .eyebrow {
@@ -840,11 +837,12 @@ button:disabled {
 }
 
 .hero-headline {
-  margin: 14px 0 12px;
-  font-size: clamp(1.85rem, 3.1vw, 2.55rem);
+  margin: 16px 0 12px;
+  font-size: clamp(1.9rem, 3.2vw, 2.7rem);
   line-height: 1.12;
   letter-spacing: -0.02em;
   color: var(--text-primary);
+  max-width: 24ch;
 }
 
 .hero-lead {
@@ -852,7 +850,7 @@ button:disabled {
   font-size: 0.96rem;
   line-height: 1.6;
   color: var(--text-secondary);
-  max-width: 58ch;
+  max-width: 66ch;
 }
 
 .hero-ctas {
@@ -864,7 +862,7 @@ button:disabled {
 
 .hero-btn {
   padding: 11px 18px;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
 }
 
 .hero-proof-row {
@@ -876,44 +874,133 @@ button:disabled {
   color: var(--text-muted);
 }
 
-.schematic-card {
-  padding: 16px;
+/* Interactive 5-Step Flow */
+.flow-card {
   margin-top: 0 !important;
 }
 
-.pillars-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+.flow-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
 }
 
-@media (max-width: 860px) {
-  .pillars-grid {
+.flow-node {
+  flex: 1;
+  min-width: 155px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.flow-node:hover {
+  border-color: var(--accent-primary);
+}
+
+.flow-node.active {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary-soft);
+}
+
+.flow-step-num {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+.flow-node strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.flow-sub {
+  font-size: 0.69rem;
+  color: var(--text-secondary);
+}
+
+.flow-arrow {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.flow-detail {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.flow-detail p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  flex: 1;
+  min-width: 240px;
+}
+
+/* 4 Hard Guardrails Grid */
+.guardrails-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1060px) {
+  .guardrails-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .guardrails-grid {
     grid-template-columns: 1fr;
   }
 }
 
-.pillar-card {
+.guardrail-card {
   margin-top: 0 !important;
-  padding: 18px;
+  padding: 16px;
 }
 
-.pillar-card h3 {
+.guardrail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.guardrail-card h3 {
   margin: 12px 0 6px;
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   font-weight: 700;
 }
 
-.pillar-card p {
+.guardrail-card p {
   margin: 0;
-  font-size: 0.81rem;
-  line-height: 1.55;
+  font-size: 0.78rem;
+  line-height: 1.5;
   color: var(--text-secondary);
 }
 
 .pillar-icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
   display: grid;
   place-items: center;
@@ -935,6 +1022,12 @@ button:disabled {
   background: var(--accent-primary-soft);
   border: 1px solid var(--accent-primary-border);
   color: var(--accent-primary);
+}
+
+.pillar-icon.ok {
+  background: var(--status-ok-soft);
+  border: 1px solid var(--status-ok-border);
+  color: var(--status-ok);
 }
 
 .verify-strip {

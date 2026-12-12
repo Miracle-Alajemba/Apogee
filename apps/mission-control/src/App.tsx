@@ -34,11 +34,25 @@ type Theme = "dark" | "light";
 type ViewMode = "overview" | "workstation";
 
 export default function App() {
-  const [view, setView] = useState<ViewMode>("overview");
+  const [view, setView] = useState<ViewMode>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("view") === "console" ? "workstation" : "overview";
+  });
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem("apogee-theme");
     return saved === "light" ? "light" : "dark";
   });
+
+  const navigateView = (next: ViewMode) => {
+    setView(next);
+    const url = new URL(window.location.href);
+    if (next === "workstation") {
+      url.searchParams.set("view", "console");
+    } else {
+      url.searchParams.delete("view");
+    }
+    window.history.replaceState({}, "", url.toString());
+  };
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [snapshot, setSnapshot] = useState<OrbitSnapshot | null>(null);
   const [events, setEvents] = useState<TelemetryEvent[]>([]);
@@ -282,13 +296,13 @@ export default function App() {
         <nav className="view-switch" aria-label="Workspace navigation">
           <button
             className={`view-switch-btn ${view === "overview" ? "active" : ""}`}
-            onClick={() => setView("overview")}
+            onClick={() => navigateView("overview")}
           >
             Overview
           </button>
           <button
             className={`view-switch-btn ${view === "workstation" ? "active" : ""}`}
-            onClick={() => setView("workstation")}
+            onClick={() => navigateView("workstation")}
           >
             Mission Control
           </button>
@@ -379,9 +393,9 @@ export default function App() {
       {view === "overview" ? (
         <LandingView
           health={health}
-          onLaunchWorkstation={() => setView("workstation")}
+          onLaunchWorkstation={() => navigateView("workstation")}
           onLaunchAndBootstrap={() => {
-            setView("workstation");
+            navigateView("workstation");
             handleBootstrap();
           }}
           busy={busyAction !== null}
