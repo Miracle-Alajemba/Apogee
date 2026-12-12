@@ -8,14 +8,16 @@ dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 
 const SKILL_TEXT = `# stellar-apogee — Bounded Autonomy CLI for AI Agents on Stellar
 
-Use \`stellar apogee\` (or \`apogee\`) to pay x402-protected HTTP endpoints using a
-scoped Soroban Smart Account session key guarded by on-chain ApogeePolicy limits.
+Use \`stellar apogee\` (or \`apogee\`) to pay x402 AND MPP (Machine Payments Protocol)
+HTTP endpoints using a scoped Soroban Smart Account session key guarded by
+on-chain ApogeePolicy limits.
 
 ## Commands
 - \`stellar apogee pay <url> [--json]\`
-  Fetches <url>. If the server returns HTTP 402 (x402 v2), signs a detached
+  Fetches <url>. Auto-detects HTTP 402 challenges for BOTH x402 v2
+  (\`PAYMENT-REQUIRED\`) and MPP (\`WWW-Authenticate: Payment\`), signs a detached
   Soroban AuthEntry (OpenZeppelin v0.8 AuthDigestPreimage) with your scoped
-  session key (zero XLM needed) and retries automatically.
+  session key (zero XLM needed), and retries automatically.
 - \`stellar apogee status [--json]\`
   Displays live on-chain daily budget, spent amount, remaining budget, freeze
   state, and approved merchants for your agent orbit.
@@ -111,8 +113,10 @@ async function main() {
     }
 
     if (res.ok) {
-      console.log(`✅ HTTP ${res.status} OK${res.paid ? " (Settled on Stellar Testnet)" : ""}`);
+      const protoLabel = res.protocol ? res.protocol.toUpperCase() : "HTTP";
+      console.log(`✅ HTTP ${res.status} OK${res.paid ? ` (Settled via ${protoLabel} on Stellar Testnet)` : ""}`);
       if (res.settlement) {
+        console.log(`   Protocol : ${res.settlement.protocol.toUpperCase()}`);
         console.log(`   Amount   : ${formatUsdc(res.settlement.amount)} aUSDC -> ${res.settlement.payTo}`);
         console.log(`   Relayer  : ${res.settlement.settlementMode}`);
         console.log(`   Tx Hash  : ${res.settlement.txHash}`);

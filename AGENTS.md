@@ -31,10 +31,11 @@ npm run verify:e2e
 npm run deploy:testnet
 ```
 
-## Using the `stellar-apogee` CLI
+## Using the `stellar-apogee` CLI (x402 & MPP)
 ```bash
 node packages/cli/dist/index.js skill
 node packages/cli/dist/index.js status --json
 node packages/cli/dist/index.js pay http://127.0.0.1:4020/x402/market-oracle --json
+node packages/cli/dist/index.js pay http://127.0.0.1:4020/mpp/ai-inference --json
 ```
 See `skills/apogee-pay/SKILL.md` for drop-in agent skill instructions.

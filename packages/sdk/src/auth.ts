@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import {
+  Account,
   Address,
   Contract,
   Keypair,
@@ -453,6 +454,62 @@ export async function approveMerchantOnChain(params: {
 }
 
 /**
+ * Owner-authorized: removes a merchant address from an existing Agent Orbit allowlist.
+ */
+export async function removeMerchantOnChain(params: {
+  config: ApogeeNetworkConfig;
+  feePayer: Keypair;
+  ownerKeypair: Keypair;
+  smartAccountId: string;
+  contextRuleId: number;
+  merchantAddress: string;
+}): Promise<{ txHash: string }> {
+  const res = await invokeAsVaultOwner({
+    config: params.config,
+    feePayer: params.feePayer,
+    ownerKeypair: params.ownerKeypair,
+    smartAccountId: params.smartAccountId,
+    targetContractId: params.config.policyContractId,
+    method: "remove_merchant",
+    args: [
+      Address.fromString(params.smartAccountId).toScVal(),
+      xdr.ScVal.scvU32(params.contextRuleId),
+      Address.fromString(params.merchantAddress).toScVal(),
+    ],
+  });
+  return { txHash: res.hash };
+}
+
+/**
+ * Owner-authorized: updates daily cap and per-call cap on an existing Agent Orbit.
+ */
+export async function setLimitsOnChain(params: {
+  config: ApogeeNetworkConfig;
+  feePayer: Keypair;
+  ownerKeypair: Keypair;
+  smartAccountId: string;
+  contextRuleId: number;
+  dailyCapStroops: bigint;
+  perCallCapStroops: bigint;
+}): Promise<{ txHash: string }> {
+  const res = await invokeAsVaultOwner({
+    config: params.config,
+    feePayer: params.feePayer,
+    ownerKeypair: params.ownerKeypair,
+    smartAccountId: params.smartAccountId,
+    targetContractId: params.config.policyContractId,
+    method: "set_limits",
+    args: [
+      Address.fromString(params.smartAccountId).toScVal(),
+      xdr.ScVal.scvU32(params.contextRuleId),
+      nativeToScVal(params.dailyCapStroops, { type: "i128" }),
+      nativeToScVal(params.perCallCapStroops, { type: "i128" }),
+    ],
+  });
+  return { txHash: res.hash };
+}
+
+/**
  * Owner-authorized: toggles the emergency kill-switch freeze on an Agent Orbit.
  */
 export async function setOrbitFrozenOnChain(params: {
@@ -479,6 +536,11 @@ export async function setOrbitFrozenOnChain(params: {
   return { txHash: res.hash };
 }
 
+const SIMULATION_DUMMY_ACCOUNT = new Account(
+  "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+  "0",
+);
+
 /**
  * Read-only Soroban simulation to fetch live OrbitStatus from ApogeePolicy.
  */
@@ -486,14 +548,10 @@ export async function getOrbitStatus(
   config: ApogeeNetworkConfig,
   smartAccountId: string,
   contextRuleId: number,
-  sourcePublicKey?: string,
 ): Promise<OrbitStatus> {
   const server = new rpc.Server(config.rpcUrl);
-  const dummyAccount = await server.getAccount(
-    sourcePublicKey ?? "GDKARJM2GKSMXW6DGVNI2SZX2PYMNFQRGX3CMM6PKHSXGD4TMARCDV3M",
-  );
   const policy = new Contract(config.policyContractId);
-  const tx = new TransactionBuilder(dummyAccount, {
+  const tx = new TransactionBuilder(SIMULATION_DUMMY_ACCOUNT, {
     fee: "100",
     networkPassphrase: config.networkPassphrase || Networks.TESTNET,
   })
@@ -543,14 +601,10 @@ export async function getOrbitStatus(
 export async function getTokenBalance(
   config: ApogeeNetworkConfig,
   holderAddress: string,
-  sourcePublicKey?: string,
 ): Promise<bigint> {
   const server = new rpc.Server(config.rpcUrl);
-  const dummyAccount = await server.getAccount(
-    sourcePublicKey ?? "GDKARJM2GKSMXW6DGVNI2SZX2PYMNFQRGX3CMM6PKHSXGD4TMARCDV3M",
-  );
   const token = new Contract(config.demoUsdcContractId);
-  const tx = new TransactionBuilder(dummyAccount, {
+  const tx = new TransactionBuilder(SIMULATION_DUMMY_ACCOUNT, {
     fee: "100",
     networkPassphrase: config.networkPassphrase || Networks.TESTNET,
   })

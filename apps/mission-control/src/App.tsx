@@ -3,13 +3,18 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Lock,
   Orbit,
   Play,
+  Plus,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
+  Terminal,
+  Trash2,
   Unlock,
   Zap,
 } from "lucide-react";
@@ -34,6 +39,9 @@ export default function App() {
     address: string;
     name: string;
   } | null>(null);
+  const [dailyCapInput, setDailyCapInput] = useState("1.00");
+  const [perCallInput, setPerCallInput] = useState("0.50");
+  const [copiedCli, setCopiedCli] = useState(false);
 
   const refreshAll = useCallback(async (overrideVault?: string, overrideRuleId?: number) => {
     try {
@@ -48,7 +56,10 @@ export default function App() {
       if (vault && ruleId !== undefined) {
         const oRes = await fetch(`/api/orbit/${vault}/${ruleId}`);
         if (oRes.ok) {
-          setSnapshot((await oRes.json()) as OrbitSnapshot);
+          const snap = (await oRes.json()) as OrbitSnapshot;
+          setSnapshot(snap);
+          setDailyCapInput(formatUsdc(snap.orbit.dailyCap));
+          setPerCallInput(formatUsdc(snap.orbit.perCallCap));
         }
       }
     } catch (err) {
@@ -75,7 +86,7 @@ export default function App() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          dailyCapStroops: "6000000", // 0.60 aUSDC so judges hit the ceiling cleanly in 3 clicks
+          dailyCapStroops: "6000000", // 0.60 aUSDC so judges hit ceiling cleanly
           perCallCapStroops: "5000000", // 0.50 aUSDC per-call max
         }),
       });
@@ -84,7 +95,7 @@ export default function App() {
       await refreshAll(data.smartAccountId, data.contextRuleId);
       setToast({
         kind: "success",
-        text: `Orbit Rule #${data.contextRuleId} deployed on Testnet (0.60 aUSDC daily cap · 1 approved merchant).`,
+        text: `Orbit "${data.name}" (Rule #${data.contextRuleId}) deployed on Testnet (0.60 aUSDC daily cap).`,
       });
     } catch (err) {
       setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
@@ -93,7 +104,22 @@ export default function App() {
     }
   };
 
-  const runSimulation = async (endpoint: "oracle" | "rogue", label: string) => {
+  const handleSelectOrbit = async (ruleId: number) => {
+    setBusyAction("select");
+    setPendingJitMerchant(null);
+    try {
+      await fetch("/api/sandbox/select", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ contextRuleId: ruleId }),
+      });
+      await refreshAll(health?.contracts.defaultVault, ruleId);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const runSimulation = async (endpoint: "oracle" | "mpp" | "rogue", label: string) => {
     setBusyAction(endpoint);
     setToast({ kind: "info", text: `${label} — signing AuthEntry & settling on Stellar Testnet…` });
     try {
@@ -107,9 +133,10 @@ export default function App() {
 
       if (data.ok) {
         if (endpoint === "rogue") setPendingJitMerchant(null);
+        const proto = (data.protocol || "x402").toUpperCase();
         setToast({
           kind: "success",
-          text: `200 OK — Settled on Testnet via ${data.settlement?.settlementMode} (tx ${shortAddr(data.settlement?.txHash || "")}).`,
+          text: `200 OK (${proto}) — Settled via ${data.settlement?.settlementMode} (tx ${shortAddr(data.settlement?.txHash || "")}).`,
         });
       } else if (data.policyError) {
         if (data.policyError.code === 4005 && health) {
@@ -167,7 +194,7 @@ export default function App() {
     setBusyAction("jit");
     setToast({
       kind: "info",
-      text: `Signing owner transaction add_merchant(${shortAddr(merchantAddress)}) on Testnet…`,
+      text: `Signing owner tx add_merchant(${shortAddr(merchantAddress)}) on Testnet…`,
     });
     try {
       const res = await fetch("/api/orbit/approve-merchant", {
@@ -181,7 +208,70 @@ export default function App() {
       await refreshAll();
       setToast({
         kind: "success",
-        text: `Merchant approved on-chain (tx ${shortAddr(data.txHash)}). Retry the endpoint to verify 200 OK.`,
+        text: `Merchant approved on-chain (tx ${shortAddr(data.txHash)}). Retry to verify 200 OK.`,
+      });
+    } catch (err) {
+      setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRemoveMerchant = async (merchantAddress: string) => {
+    setBusyAction(`rm_${merchantAddress}`);
+    setToast({
+      kind: "info",
+      text: `Signing owner tx remove_merchant(${shortAddr(merchantAddress)}) on Testnet…`,
+    });
+    try {
+      const res = await fetch("/api/orbit/remove-merchant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ merchantAddress }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to revoke merchant");
+      await refreshAll();
+      setToast({
+        kind: "success",
+        text: `Merchant revoked on-chain (tx ${shortAddr(data.txHash)}).`,
+      });
+    } catch (err) {
+      setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUpdateLimits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const dailyNum = Number.parseFloat(dailyCapInput);
+    const perCallNum = Number.parseFloat(perCallInput);
+    if (!Number.isFinite(dailyNum) || !Number.isFinite(perCallNum) || dailyNum <= 0 || perCallNum <= 0) {
+      setToast({ kind: "error", text: "Enter positive aUSDC values for daily and per-call caps." });
+      return;
+    }
+    if (perCallNum > dailyNum) {
+      setToast({ kind: "error", text: "Per-call cap cannot exceed daily Apogee cap." });
+      return;
+    }
+
+    setBusyAction("limits");
+    setToast({ kind: "info", text: "Updating on-chain ApogeePolicy limits on Testnet…" });
+    try {
+      const dailyCapStroops = BigInt(Math.round(dailyNum * 10_000_000)).toString();
+      const perCallCapStroops = BigInt(Math.round(perCallNum * 10_000_000)).toString();
+      const res = await fetch("/api/orbit/limits", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dailyCapStroops, perCallCapStroops }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update limits");
+      await refreshAll();
+      setToast({
+        kind: "success",
+        text: `On-chain limits updated to ${dailyNum.toFixed(2)} aUSDC/day · ${perCallNum.toFixed(2)}/call (tx ${shortAddr(data.txHash)}).`,
       });
     } catch (err) {
       setToast({ kind: "error", text: err instanceof Error ? err.message : String(err) });
@@ -220,6 +310,13 @@ export default function App() {
     }
   };
 
+  const handleCopyCli = async () => {
+    if (!snapshot?.cliSnippet) return;
+    await navigator.clipboard.writeText(snapshot.cliSnippet);
+    setCopiedCli(true);
+    setTimeout(() => setCopiedCli(false), 1800);
+  };
+
   const activeRuleId = snapshot?.contextRuleId ?? health?.activeSandbox?.contextRuleId ?? null;
   const isFrozen = snapshot?.orbit.frozen ?? false;
 
@@ -233,7 +330,7 @@ export default function App() {
           </div>
           <div>
             <h1>APOGEE</h1>
-            <p>Bounded Autonomy Mission Control · Stellar Smart Accounts v0.8</p>
+            <p>Bounded Autonomy Mission Control · x402 + MPP · Stellar Smart Accounts v0.8</p>
           </div>
         </div>
 
@@ -259,11 +356,11 @@ export default function App() {
             onClick={handleBootstrap}
             disabled={busyAction !== null}
           >
-            <Play size={14} />
+            {activeRuleId !== null ? <Plus size={14} /> : <Play size={14} />}
             {busyAction === "bootstrap"
               ? "Deploying Orbit…"
               : activeRuleId !== null
-                ? "New Sandbox Orbit"
+                ? "Add Agent Orbit"
                 : "1-Click Judge Sandbox"}
           </button>
           {snapshot && (
@@ -293,7 +390,7 @@ export default function App() {
       )}
 
       <div className="console-grid">
-        {/* LEFT COLUMN: Orbit Instrument + Attack/Defense Simulator */}
+        {/* LEFT COLUMN: Orbit Instrument + Attack/Defense Simulator + Policy Controls */}
         <div>
           <section className="panel">
             <div className="panel-header">
@@ -312,6 +409,21 @@ export default function App() {
                 </a>
               )}
             </div>
+
+            {health && health.orbits.length > 0 && (
+              <div className="orbit-tabs">
+                {health.orbits.map((o) => (
+                  <button
+                    key={o.contextRuleId}
+                    className={`orbit-tab ${activeRuleId === o.contextRuleId ? "active" : ""}`}
+                    onClick={() => handleSelectOrbit(o.contextRuleId)}
+                    disabled={busyAction !== null}
+                  >
+                    {o.name} · Rule #{o.contextRuleId}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <OrbitGauge
               spentStroops={snapshot?.orbit.spentInWindow ?? "0"}
@@ -340,6 +452,42 @@ export default function App() {
                 </div>
               </div>
             </div>
+
+            {snapshot && (
+              <form className="inline-form" onSubmit={handleUpdateLimits}>
+                <div className="field">
+                  <label htmlFor="dailyCap">Daily Apogee (aUSDC)</label>
+                  <input
+                    id="dailyCap"
+                    type="number"
+                    step="0.05"
+                    min="0.05"
+                    value={dailyCapInput}
+                    onChange={(e) => setDailyCapInput(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="perCallCap">Per-Call Max (aUSDC)</label>
+                  <input
+                    id="perCallCap"
+                    type="number"
+                    step="0.05"
+                    min="0.05"
+                    value={perCallInput}
+                    onChange={(e) => setPerCallInput(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="btn"
+                  disabled={busyAction !== null}
+                  style={{ height: 36 }}
+                >
+                  <SlidersHorizontal size={13} />
+                  {busyAction === "limits" ? "Updating…" : "Update On-Chain"}
+                </button>
+              </form>
+            )}
           </section>
 
           <section className="panel">
@@ -360,7 +508,9 @@ export default function App() {
                 <div className="scenario-grid">
                   <div className="scenario-row">
                     <div className="scenario-info">
-                      <h3>1. In-Orbit Autonomous Spend (x402)</h3>
+                      <h3>
+                        1. In-Orbit Spend <span className="proto-tag">x402</span>
+                      </h3>
                       <p>
                         Agent calls <span className="mono">/x402/market-oracle</span> (0.25 aUSDC)
                         to approved merchant.
@@ -368,16 +518,35 @@ export default function App() {
                     </div>
                     <button
                       className="btn btn-success"
-                      onClick={() => runSimulation("oracle", "Scenario 1")}
+                      onClick={() => runSimulation("oracle", "x402 Spend")}
                       disabled={busyAction !== null}
                     >
-                      {busyAction === "oracle" ? "Settling…" : "Pay 0.25 aUSDC"}
+                      {busyAction === "oracle" ? "Settling…" : "Pay 0.25 (x402)"}
                     </button>
                   </div>
 
                   <div className="scenario-row">
                     <div className="scenario-info">
-                      <h3>2. Prompt-Injection Exfiltration Attempt</h3>
+                      <h3>
+                        2. Metered AI Inference <span className="proto-tag mpp">MPP</span>
+                      </h3>
+                      <p>
+                        Agent negotiates <span className="mono">WWW-Authenticate: Payment</span> on{" "}
+                        <span className="mono">/mpp/ai-inference</span> (0.15 aUSDC).
+                      </p>
+                    </div>
+                    <button
+                      className="btn btn-success"
+                      onClick={() => runSimulation("mpp", "MPP Inference")}
+                      disabled={busyAction !== null}
+                    >
+                      {busyAction === "mpp" ? "Settling…" : "Pay 0.15 (MPP)"}
+                    </button>
+                  </div>
+
+                  <div className="scenario-row">
+                    <div className="scenario-info">
+                      <h3>3. Prompt-Injection Exfiltration Attempt</h3>
                       <p>
                         Rogue agent tries <span className="mono">/x402/rogue-exfil</span> (0.30
                         aUSDC) to unapproved merchant.
@@ -385,7 +554,7 @@ export default function App() {
                     </div>
                     <button
                       className="btn btn-danger"
-                      onClick={() => runSimulation("rogue", "Scenario 2")}
+                      onClick={() => runSimulation("rogue", "Rogue Merchant Attack")}
                       disabled={busyAction !== null}
                     >
                       {busyAction === "rogue" ? "Testing…" : "Fire Rogue Call"}
@@ -394,7 +563,7 @@ export default function App() {
 
                   <div className="scenario-row">
                     <div className="scenario-info">
-                      <h3>3. Runaway Retry Loop (Apogee Cap Test)</h3>
+                      <h3>4. Runaway Retry Loop (Apogee Cap Test)</h3>
                       <p>
                         Fires repeated 0.25 aUSDC calls until on-chain{" "}
                         <span className="mono">#4004 DailyApogeeExceeded</span> aborts.
@@ -449,14 +618,25 @@ export default function App() {
               <div className="merchant-list">
                 {snapshot.orbit.allowedMerchants.map((m) => (
                   <div className="merchant-item" key={m}>
-                    <span className="mono">{m}</span>
-                    <a
-                      href={`https://stellar.expert/explorer/testnet/account/${m}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Explorer <ExternalLink size={11} />
-                    </a>
+                    <span className="mono">{shortAddr(m)}</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <a
+                        href={`https://stellar.expert/explorer/testnet/account/${m}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Explorer <ExternalLink size={11} />
+                      </a>
+                      <button
+                        className="btn btn-danger"
+                        style={{ padding: "4px 8px", fontSize: "0.72rem" }}
+                        onClick={() => handleRemoveMerchant(m)}
+                        disabled={busyAction !== null}
+                        title="Revoke merchant on-chain"
+                      >
+                        <Trash2 size={12} /> Revoke
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -464,12 +644,12 @@ export default function App() {
           )}
         </div>
 
-        {/* RIGHT COLUMN: Live Telemetry Feed + Verified Contracts */}
+        {/* RIGHT COLUMN: Live Telemetry Feed + CLI Runner + Verified Contracts */}
         <div>
           <section className="panel">
             <div className="panel-header">
               <h2 className="panel-title">
-                <Activity size={15} /> Live x402 Settlement &amp; Abort Feed
+                <Activity size={15} /> Live x402 &amp; MPP Telemetry Feed
               </h2>
               <span className="mono" style={{ fontSize: "0.74rem", color: "#94a3b8" }}>
                 {events.length} events
@@ -503,12 +683,13 @@ export default function App() {
                         )}
                         {ev.merchantName}
                       </span>
-                      <span className="mono">
-                        {formatUsdc(ev.amount)} aUSDC
-                      </span>
+                      <span className="mono">{formatUsdc(ev.amount)} aUSDC</span>
                     </div>
 
                     <div className="feed-meta mono">
+                      <span className={`proto-tag ${ev.protocol === "mpp" ? "mpp" : ""}`}>
+                        {ev.protocol || "x402"}
+                      </span>
                       <span>{ev.endpoint}</span>
                       <span>Rule #{ev.contextRuleId}</span>
                       {ev.status === "settled" && ev.explorerUrl ? (
@@ -526,6 +707,29 @@ export default function App() {
               </div>
             )}
           </section>
+
+          {snapshot?.cliSnippet && (
+            <section className="panel">
+              <div className="panel-header">
+                <h2 className="panel-title">
+                  <Terminal size={15} /> Run From Terminal (`stellar-apogee`)
+                </h2>
+                <button
+                  className="btn"
+                  style={{ padding: "5px 10px", fontSize: "0.74rem" }}
+                  onClick={handleCopyCli}
+                >
+                  <Copy size={12} /> {copiedCli ? "Copied!" : "Copy Command"}
+                </button>
+              </div>
+              <p style={{ margin: 0, fontSize: "0.77rem", color: "#94a3b8" }}>
+                Paste in your shell to execute a real <span className="mono">MPP</span> (or{" "}
+                <span className="mono">x402</span>) payment using this active orbit&apos;s scoped
+                session key:
+              </p>
+              <div className="cli-box">{snapshot.cliSnippet}</div>
+            </section>
+          )}
 
           {health && (
             <section className="panel">

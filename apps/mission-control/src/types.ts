@@ -1,6 +1,17 @@
+export type PaymentProtocol = "x402" | "mpp";
+
+export interface SandboxOrbitSummary {
+  name: string;
+  smartAccountId: string;
+  contextRuleId: number;
+  agentPublicKey: string;
+  createdAt: string;
+}
+
 export interface HealthResponse {
   ok: boolean;
   network: string;
+  protocols?: PaymentProtocol[];
   settlementMode: "openzeppelin-channels" | "testnet-sponsor-fallback";
   contracts: {
     policy: string;
@@ -12,12 +23,8 @@ export interface HealthResponse {
     approved: string;
     blocked: string;
   };
-  activeSandbox: {
-    smartAccountId: string;
-    contextRuleId: number;
-    agentPublicKey: string;
-    createdAt: string;
-  } | null;
+  activeSandbox: SandboxOrbitSummary | null;
+  orbits: SandboxOrbitSummary[];
 }
 
 export interface OrbitStatus {
@@ -35,6 +42,8 @@ export interface OrbitStatus {
 export interface OrbitSnapshot {
   smartAccount: string;
   contextRuleId: number;
+  orbitName?: string;
+  cliSnippet?: string | null;
   orbit: OrbitStatus;
   balances: {
     vault: string;
@@ -46,6 +55,7 @@ export interface OrbitSnapshot {
 export interface TelemetryEvent {
   id: string;
   timestamp: string;
+  protocol?: PaymentProtocol;
   endpoint: string;
   merchantName: string;
   merchantAddress: string;

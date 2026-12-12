@@ -1,11 +1,11 @@
 ---
 name: apogee-pay
-description: Pay x402-protected APIs on Stellar autonomously using a policy-guarded Apogee Smart Account session key with on-chain daily budget and merchant allowlist guardrails.
+description: Pay x402 and MPP (Machine Payments Protocol) APIs on Stellar autonomously using a policy-guarded Apogee Smart Account session key with on-chain daily budget and merchant allowlist guardrails.
 ---
 
 # Apogee Agent Payment Skill (`stellar-apogee`)
 
-Use this skill whenever you need to call an HTTP API that returns `402 Payment Required` (x402 v2 on Stellar) using your scoped Apogee session key—without holding XLM or master owner keys.
+Use this skill whenever you need to call an HTTP API that returns `402 Payment Required` (**x402 v2** or **MPP `WWW-Authenticate: Payment`** on Stellar) using your scoped Apogee session key—without holding XLM or master owner keys.
 
 ## Commands
 

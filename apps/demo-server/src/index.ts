@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
@@ -7,15 +8,22 @@ import express from "express";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import {
   ApogeeNetworkConfig,
+  MppPaymentCredential,
+  PaymentProtocol,
   X402ChallengeBody,
   X402PaymentProof,
   apogeeFetch,
   approveMerchantOnChain,
+  buildMppAuthenticateHeader,
   createAgentOrbit,
+  decodeBase64UrlJson,
   decodeX402Header,
+  encodeBase64UrlJson,
   encodeX402Header,
   getOrbitStatus,
   getTokenBalance,
+  removeMerchantOnChain,
+  setLimitsOnChain,
   setOrbitFrozenOnChain,
 } from "@apogee/sdk";
 import { verifyAndSettleX402 } from "./settler.js";
@@ -69,6 +77,7 @@ const ownerKeypair = loadOwnerKeypair();
 export interface TelemetryEvent {
   id: string;
   timestamp: string;
+  protocol: PaymentProtocol;
   endpoint: string;
   merchantName: string;
   merchantAddress: string;
@@ -84,16 +93,30 @@ export interface TelemetryEvent {
   message: string;
 }
 
-const telemetryLog: TelemetryEvent[] = [];
-
-// Active sandbox session for 1-Click Judge Sandbox in Mission Control
-let activeSandbox: {
+interface SandboxOrbit {
+  name: string;
   smartAccountId: string;
   contextRuleId: number;
   agentPublicKey: string;
   agentSecretKey: string;
   createdAt: string;
-} | null = null;
+}
+
+const telemetryLog: TelemetryEvent[] = [];
+const sandboxOrbits: SandboxOrbit[] = [];
+let selectedRuleId: number | null = null;
+
+function getSelectedSandbox(requestedRuleId?: number): SandboxOrbit | null {
+  if (requestedRuleId !== undefined) {
+    const found = sandboxOrbits.find((o) => o.contextRuleId === requestedRuleId);
+    if (found) return found;
+  }
+  if (selectedRuleId !== null) {
+    const found = sandboxOrbits.find((o) => o.contextRuleId === selectedRuleId);
+    if (found) return found;
+  }
+  return sandboxOrbits[0] ?? null;
+}
 
 function recordTelemetry(ev: Omit<TelemetryEvent, "id" | "timestamp">) {
   telemetryLog.unshift({
@@ -170,6 +193,7 @@ function x402Gate(opts: {
 
     if (!result.ok) {
       recordTelemetry({
+        protocol: "x402",
         endpoint: req.path,
         merchantName: opts.merchantName,
         merchantAddress: opts.payTo,
@@ -195,6 +219,7 @@ function x402Gate(opts: {
     const explorerUrl = `https://stellar.expert/explorer/testnet/tx/${txHash}`;
 
     recordTelemetry({
+      protocol: "x402",
       endpoint: req.path,
       merchantName: opts.merchantName,
       merchantAddress: opts.payTo,
@@ -218,6 +243,150 @@ function x402Gate(opts: {
     );
 
     (res.locals as Record<string, unknown>).settlement = {
+      protocol: "x402",
+      txHash,
+      explorerUrl,
+      settlementMode: result.settlementMode,
+    };
+    next();
+  };
+}
+
+/**
+ * Reusable MPP (Machine Payments Protocol) payment gate middleware using
+ * `WWW-Authenticate: Payment` / `Authorization: Payment` and settling via Apogee + OZ Channels.
+ */
+function mppGate(opts: {
+  merchantName: string;
+  recipient: string;
+  amount: string;
+  description: string;
+}) {
+  return async (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    const authHeader = req.header("authorization");
+    if (!authHeader || !authHeader.trim().toLowerCase().startsWith("payment ")) {
+      const challengeId = `mpp_${crypto.randomBytes(6).toString("hex")}`;
+      const wwwAuth = buildMppAuthenticateHeader({
+        challengeId,
+        realm: "apogee-stellar-testnet",
+        request: {
+          amount: opts.amount,
+          asset: DEMO_USDC_CONTRACT_ID,
+          recipient: opts.recipient,
+          network: "stellar:testnet",
+          description: opts.description,
+        },
+      });
+      res.setHeader("WWW-Authenticate", wwwAuth);
+      res.status(402).json({
+        protocol: "mpp",
+        challengeId,
+        error: "Payment Required (MPP)",
+        amount: opts.amount,
+        asset: DEMO_USDC_CONTRACT_ID,
+        recipient: opts.recipient,
+      });
+      return;
+    }
+
+    let cred: MppPaymentCredential;
+    try {
+      const token = authHeader.trim().slice("payment ".length).trim();
+      cred = decodeBase64UrlJson<MppPaymentCredential>(token);
+    } catch {
+      res.status(400).json({ error: "Malformed Authorization: Payment credential" });
+      return;
+    }
+
+    const proof: X402PaymentProof = {
+      x402Version: 2,
+      scheme: "exact",
+      network: "stellar:testnet",
+      payload: {
+        func: cred.payload.func,
+        auth: cred.payload.auth,
+        smartAccount: cred.payload.smartAccount,
+        contextRuleId: cred.payload.contextRuleId,
+        asset: cred.payload.asset,
+        payTo: cred.payload.recipient,
+        amount: cred.payload.amount,
+      },
+    };
+
+    const result = await verifyAndSettleX402(
+      proof,
+      { asset: DEMO_USDC_CONTRACT_ID, payTo: opts.recipient, amount: opts.amount },
+      {
+        rpcUrl: RPC_URL,
+        networkPassphrase: NETWORK_PASSPHRASE,
+        policyContractId: POLICY_CONTRACT_ID,
+        verifierContractId: VERIFIER_CONTRACT_ID,
+        demoUsdcContractId: DEMO_USDC_CONTRACT_ID,
+        ozChannelsApiKey: OZ_CHANNELS_API_KEY,
+        ozChannelsBaseUrl: OZ_CHANNELS_BASE_URL,
+        fallbackSponsorKeypair: ownerKeypair,
+      },
+    );
+
+    if (!result.ok) {
+      recordTelemetry({
+        protocol: "mpp",
+        endpoint: req.path,
+        merchantName: opts.merchantName,
+        merchantAddress: opts.recipient,
+        smartAccount: cred.payload.smartAccount,
+        contextRuleId: cred.payload.contextRuleId,
+        amount: opts.amount,
+        status: "blocked",
+        policyErrorCode: result.policyError?.code,
+        policyErrorName: result.policyError?.name,
+        message: result.error || "MPP payment rejected by on-chain ApogeePolicy",
+      });
+
+      res.status(402).json({
+        protocol: "mpp",
+        error: result.error,
+        policyError: result.policyError ?? null,
+        merchantAddress: opts.recipient,
+        merchantName: opts.merchantName,
+      });
+      return;
+    }
+
+    const txHash = result.txHash!;
+    const explorerUrl = `https://stellar.expert/explorer/testnet/tx/${txHash}`;
+
+    recordTelemetry({
+      protocol: "mpp",
+      endpoint: req.path,
+      merchantName: opts.merchantName,
+      merchantAddress: opts.recipient,
+      smartAccount: cred.payload.smartAccount,
+      contextRuleId: cred.payload.contextRuleId,
+      amount: opts.amount,
+      status: "settled",
+      txHash,
+      explorerUrl,
+      settlementMode: result.settlementMode,
+      message: `MPP settled via ${result.settlementMode}`,
+    });
+
+    res.setHeader(
+      "Payment-Receipt",
+      encodeBase64UrlJson({
+        txHash,
+        settlementMode: result.settlementMode,
+        network: "stellar:testnet",
+        protocol: "mpp",
+      }),
+    );
+
+    (res.locals as Record<string, unknown>).settlement = {
+      protocol: "mpp",
       txHash,
       explorerUrl,
       settlementMode: result.settlementMode,
@@ -227,7 +396,7 @@ function x402Gate(opts: {
 }
 
 // ============================================================================
-// x402 Protected Merchant Endpoints
+// x402 & MPP Protected Merchant Endpoints
 // ============================================================================
 
 app.get(
@@ -240,7 +409,7 @@ app.get(
   }),
   (_req, res) => {
     res.json({
-      provider: "Stellar Market Oracle API",
+      provider: "Stellar Market Oracle API (x402)",
       timestamp: new Date().toISOString(),
       feeds: {
         "XLM/USD": 0.4215,
@@ -253,12 +422,34 @@ app.get(
 );
 
 app.get(
+  "/mpp/ai-inference",
+  mppGate({
+    merchantName: "Metered AI Inference Gateway (MPP)",
+    recipient: MERCHANT_APPROVED,
+    amount: "1500000", // 0.15 aUSDC
+    description: "Metered LLM reasoning completion settled over MPP on Stellar (0.15 aUSDC)",
+  }),
+  (_req, res) => {
+    res.json({
+      provider: "Metered AI Inference Gateway (MPP)",
+      model: "stellar-analyst-2026",
+      tokensUsed: 1024,
+      timestamp: new Date().toISOString(),
+      summary:
+        "Stellar RWA TVL crossed $5B in 2026 with monthly stablecoin settlement reaching $18.5B.",
+      _settlement: res.locals.settlement,
+    });
+  },
+);
+
+app.get(
   "/x402/rogue-exfil",
   x402Gate({
     merchantName: "Unverified External Endpoint (Prompt-Injected)",
     payTo: MERCHANT_BLOCKED,
     amount: "3000000", // 0.30 aUSDC
-    description: "Unapproved third-party endpoint simulating prompt-injection exfiltration (0.30 aUSDC)",
+    description:
+      "Unapproved third-party endpoint simulating prompt-injection exfiltration (0.30 aUSDC)",
   }),
   (_req, res) => {
     res.json({
@@ -275,9 +466,11 @@ app.get(
 // ============================================================================
 
 app.get("/api/health", (_req, res) => {
+  const active = getSelectedSandbox();
   res.json({
     ok: true,
     network: "testnet",
+    protocols: ["x402", "mpp"],
     settlementMode: OZ_CHANNELS_API_KEY
       ? "openzeppelin-channels"
       : "testnet-sponsor-fallback",
@@ -291,14 +484,22 @@ app.get("/api/health", (_req, res) => {
       approved: MERCHANT_APPROVED,
       blocked: MERCHANT_BLOCKED,
     },
-    activeSandbox: activeSandbox
+    activeSandbox: active
       ? {
-          smartAccountId: activeSandbox.smartAccountId,
-          contextRuleId: activeSandbox.contextRuleId,
-          agentPublicKey: activeSandbox.agentPublicKey,
-          createdAt: activeSandbox.createdAt,
+          name: active.name,
+          smartAccountId: active.smartAccountId,
+          contextRuleId: active.contextRuleId,
+          agentPublicKey: active.agentPublicKey,
+          createdAt: active.createdAt,
         }
       : null,
+    orbits: sandboxOrbits.map((o) => ({
+      name: o.name,
+      smartAccountId: o.smartAccountId,
+      contextRuleId: o.contextRuleId,
+      agentPublicKey: o.agentPublicKey,
+      createdAt: o.createdAt,
+    })),
   });
 });
 
@@ -309,8 +510,11 @@ app.get("/api/telemetry", (_req, res) => {
 app.get("/api/orbit/:smartAccount/:ruleId", async (req, res) => {
   try {
     const { smartAccount, ruleId } = req.params;
+    const numericRule = Number(ruleId);
+    const matching = sandboxOrbits.find((o) => o.contextRuleId === numericRule);
+
     const [status, vaultBalance, approvedBalance, blockedBalance] = await Promise.all([
-      getOrbitStatus(networkConfig, smartAccount, Number(ruleId)),
+      getOrbitStatus(networkConfig, smartAccount, numericRule),
       getTokenBalance(networkConfig, smartAccount),
       getTokenBalance(networkConfig, MERCHANT_APPROVED),
       getTokenBalance(networkConfig, MERCHANT_BLOCKED),
@@ -318,7 +522,11 @@ app.get("/api/orbit/:smartAccount/:ruleId", async (req, res) => {
 
     res.json({
       smartAccount,
-      contextRuleId: Number(ruleId),
+      contextRuleId: numericRule,
+      orbitName: matching?.name ?? `rule-${numericRule}`,
+      cliSnippet: matching
+        ? `APOGEE_VAULT_ID=${smartAccount} APOGEE_RULE_ID=${numericRule} APOGEE_AGENT_SECRET=${matching.agentSecretKey} node packages/cli/dist/index.js pay http://127.0.0.1:${PORT}/mpp/ai-inference`
+        : null,
       orbit: status,
       balances: {
         vault: vaultBalance.toString(),
@@ -331,6 +539,17 @@ app.get("/api/orbit/:smartAccount/:ruleId", async (req, res) => {
   }
 });
 
+app.post("/api/sandbox/select", (req, res) => {
+  const ruleId = Number(req.body?.contextRuleId);
+  const found = sandboxOrbits.find((o) => o.contextRuleId === ruleId);
+  if (!found) {
+    res.status(404).json({ error: `Sandbox orbit rule #${ruleId} not found` });
+    return;
+  }
+  selectedRuleId = ruleId;
+  res.json({ ok: true, selectedRuleId });
+});
+
 app.post("/api/sandbox/bootstrap", async (req, res) => {
   if (!ownerKeypair) {
     res.status(500).json({ error: "Owner keypair unavailable on demo server" });
@@ -338,8 +557,9 @@ app.post("/api/sandbox/bootstrap", async (req, res) => {
   }
 
   try {
-    const dailyCapStroops = BigInt(req.body?.dailyCapStroops ?? "10000000"); // 1.00 aUSDC
+    const dailyCapStroops = BigInt(req.body?.dailyCapStroops ?? "6000000"); // 0.60 aUSDC
     const perCallCapStroops = BigInt(req.body?.perCallCapStroops ?? "5000000"); // 0.50 aUSDC
+    const orbitName = String(req.body?.name || `agent-${sandboxOrbits.length + 1}`).slice(0, 24);
     const agentKp = Keypair.random();
 
     const { txHash, contextRuleId } = await createAgentOrbit({
@@ -348,20 +568,23 @@ app.post("/api/sandbox/bootstrap", async (req, res) => {
       ownerKeypair,
       smartAccountId: DEFAULT_VAULT_ID,
       agentPublicKey: agentKp.publicKey(),
-      name: `orbit-${Date.now().toString().slice(-4)}`,
+      name: orbitName,
       dailyCapStroops,
       perCallCapStroops,
       allowedMerchants: [MERCHANT_APPROVED],
       enforceAllowlist: true,
     });
 
-    activeSandbox = {
+    const created: SandboxOrbit = {
+      name: orbitName,
       smartAccountId: DEFAULT_VAULT_ID,
       contextRuleId,
       agentPublicKey: agentKp.publicKey(),
       agentSecretKey: agentKp.secret(),
       createdAt: new Date().toISOString(),
     };
+    sandboxOrbits.unshift(created);
+    selectedRuleId = contextRuleId;
 
     const status = await getOrbitStatus(networkConfig, DEFAULT_VAULT_ID, contextRuleId);
     const vaultBalance = await getTokenBalance(networkConfig, DEFAULT_VAULT_ID);
@@ -370,6 +593,7 @@ app.post("/api/sandbox/bootstrap", async (req, res) => {
       ok: true,
       txHash,
       explorerUrl: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
+      name: orbitName,
       smartAccountId: DEFAULT_VAULT_ID,
       contextRuleId,
       agentPublicKey: agentKp.publicKey(),
@@ -387,8 +611,11 @@ app.post("/api/orbit/approve-merchant", async (req, res) => {
     return;
   }
   try {
-    const smartAccountId = req.body?.smartAccountId || activeSandbox?.smartAccountId || DEFAULT_VAULT_ID;
-    const contextRuleId = Number(req.body?.contextRuleId ?? activeSandbox?.contextRuleId);
+    const active = getSelectedSandbox(
+      req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
+    );
+    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || DEFAULT_VAULT_ID;
+    const contextRuleId = Number(req.body?.contextRuleId ?? active?.contextRuleId);
     const merchantAddress = String(req.body?.merchantAddress || MERCHANT_BLOCKED);
 
     const { txHash } = await approveMerchantOnChain({
@@ -411,14 +638,90 @@ app.post("/api/orbit/approve-merchant", async (req, res) => {
   }
 });
 
+app.post("/api/orbit/remove-merchant", async (req, res) => {
+  if (!ownerKeypair) {
+    res.status(500).json({ error: "Owner keypair unavailable" });
+    return;
+  }
+  try {
+    const active = getSelectedSandbox(
+      req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
+    );
+    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || DEFAULT_VAULT_ID;
+    const contextRuleId = Number(req.body?.contextRuleId ?? active?.contextRuleId);
+    const merchantAddress = String(req.body?.merchantAddress || "");
+    if (!merchantAddress) {
+      res.status(400).json({ error: "merchantAddress is required" });
+      return;
+    }
+
+    const { txHash } = await removeMerchantOnChain({
+      config: networkConfig,
+      feePayer: ownerKeypair,
+      ownerKeypair,
+      smartAccountId,
+      contextRuleId,
+      merchantAddress,
+    });
+
+    res.json({
+      ok: true,
+      txHash,
+      explorerUrl: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
+      merchantAddress,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+app.post("/api/orbit/limits", async (req, res) => {
+  if (!ownerKeypair) {
+    res.status(500).json({ error: "Owner keypair unavailable" });
+    return;
+  }
+  try {
+    const active = getSelectedSandbox(
+      req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
+    );
+    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || DEFAULT_VAULT_ID;
+    const contextRuleId = Number(req.body?.contextRuleId ?? active?.contextRuleId);
+    const dailyCapStroops = BigInt(req.body?.dailyCapStroops);
+    const perCallCapStroops = BigInt(req.body?.perCallCapStroops);
+
+    const { txHash } = await setLimitsOnChain({
+      config: networkConfig,
+      feePayer: ownerKeypair,
+      ownerKeypair,
+      smartAccountId,
+      contextRuleId,
+      dailyCapStroops,
+      perCallCapStroops,
+    });
+
+    res.json({
+      ok: true,
+      txHash,
+      explorerUrl: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
+      dailyCapStroops: dailyCapStroops.toString(),
+      perCallCapStroops: perCallCapStroops.toString(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
 app.post("/api/orbit/freeze", async (req, res) => {
   if (!ownerKeypair) {
     res.status(500).json({ error: "Owner keypair unavailable" });
     return;
   }
   try {
-    const smartAccountId = req.body?.smartAccountId || activeSandbox?.smartAccountId || DEFAULT_VAULT_ID;
-    const contextRuleId = Number(req.body?.contextRuleId ?? activeSandbox?.contextRuleId);
+    const active = getSelectedSandbox(
+      req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
+    );
+    const smartAccountId = req.body?.smartAccountId || active?.smartAccountId || DEFAULT_VAULT_ID;
+    const contextRuleId = Number(req.body?.contextRuleId ?? active?.contextRuleId);
     const frozen = Boolean(req.body?.frozen);
 
     const { txHash } = await setOrbitFrozenOnChain({
@@ -442,20 +745,29 @@ app.post("/api/orbit/freeze", async (req, res) => {
 });
 
 app.post("/api/simulate", async (req, res) => {
-  if (!activeSandbox) {
+  const active = getSelectedSandbox(
+    req.body?.contextRuleId !== undefined ? Number(req.body.contextRuleId) : undefined,
+  );
+  if (!active) {
     res.status(400).json({ error: "Bootstrap a sandbox orbit first via POST /api/sandbox/bootstrap" });
     return;
   }
-  const target = req.body?.endpoint === "rogue" ? "/x402/rogue-exfil" : "/x402/market-oracle";
+
+  const endpointMap: Record<string, string> = {
+    oracle: "/x402/market-oracle",
+    mpp: "/mpp/ai-inference",
+    rogue: "/x402/rogue-exfil",
+  };
+  const target = endpointMap[String(req.body?.endpoint || "oracle")] ?? "/x402/market-oracle";
   const url = `http://127.0.0.1:${PORT}${target}`;
 
   const result = await apogeeFetch(url, {
     rpcUrl: RPC_URL,
     networkPassphrase: NETWORK_PASSPHRASE,
-    smartAccountId: activeSandbox.smartAccountId,
+    smartAccountId: active.smartAccountId,
     verifierContractId: VERIFIER_CONTRACT_ID,
-    agentSecretKey: activeSandbox.agentSecretKey,
-    contextRuleId: activeSandbox.contextRuleId,
+    agentSecretKey: active.agentSecretKey,
+    contextRuleId: active.contextRuleId,
   });
 
   res.json(result);
@@ -463,6 +775,7 @@ app.post("/api/simulate", async (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`🚀 Apogee Demo Server listening on http://127.0.0.1:${PORT}`);
+  console.log(`   Protocols       : x402 v2 + MPP (WWW-Authenticate: Payment)`);
   console.log(
     `   Settlement Mode : ${
       OZ_CHANNELS_API_KEY

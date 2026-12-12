@@ -10,7 +10,7 @@ AI agents can now pay for APIs, data, and compute autonomously over HTTP using *
 1. **Rolling 24-Hour Daily Budget Cap (`#4004 DailyApogeeExceeded`)** + **Per-Call Ceiling (`#4003 PerCallCapExceeded`)**.
 2. **Merchant Destination Allowlist (`#4005 MerchantNotAllowed`)** with **1-Click Just-in-Time Merchant Approval (`add_merchant`)**.
 3. **Emergency Kill-Switch (`#4001 OrbitFrozen`)** and **Session Expiry (`#4002 SessionExpired`)**.
-4. **Gasless `x402` v2 Settlement** via **OpenZeppelin Channels** (`@openzeppelin/relayer-plugin-channels`), so the AI agent never holds XLM or master keys.
+4. **Gasless `x402` v2 + `MPP` (`WWW-Authenticate: Payment`) Settlement** via **OpenZeppelin Channels** (`@openzeppelin/relayer-plugin-channels`), so the AI agent never holds XLM or master keys.
 
 ---
 
@@ -20,10 +20,10 @@ AI agents can now pay for APIs, data, and compute autonomously over HTTP using *
 - **`contracts/apogee-account` (Rust / Soroban):** OpenZeppelin v0.8 `SmartAccount` + `CustomAccountInterface` with atomic `__constructor` owner setup and `AuthDigestPreimage` (`auth_digest`).
 - **`contracts/ed25519-verifier` (Rust / Soroban):** OpenZeppelin v0.8 `Verifier` enabling `Signer::External` Ed25519 owner and agent session keys with single-entry `x402` compatibility.
 - **`contracts/demo-usdc` (Rust / Soroban):** SEP-41 `Apogee Testnet USD (aUSDC)` token (`stellar-tokens = "=0.8.0"`) with a capped Testnet `faucet` so judges never hit external faucet rate limits.
-- **`packages/sdk` (`@apogee/sdk`):** TypeScript v0.8 `AuthDigestPreimage` signer (Protocol 30 `sorobanCredentialsAddressV2` compatible), vault/orbit admin helpers, deterministic `#4001–#4013` error parser, and `apogeeFetch` `x402` v2 client.
-- **`packages/cli` (`stellar-apogee`) + `skills/apogee-pay/SKILL.md`:** Native CLI (`stellar-apogee pay <url> --json`, `status`, `skill`) and drop-in AI agent skill.
-- **`apps/demo-server` (`@apogee/demo-server`):** `x402` v2 paid endpoints (`/x402/market-oracle` approved, `/x402/rogue-exfil` unapproved) + OpenZeppelin Channels relayer settler + Mission Control telemetry API.
-- **`apps/mission-control` (`@apogee/mission-control`):** React + Vite Orbital Telemetry dashboard with **1-Click Judge Sandbox**, **Orbit Spend Gauge**, **3-Scenario Live Testnet Simulator**, **Just-in-Time Merchant Approval**, and **Emergency Kill-Switch**.
+- **`packages/sdk` (`@apogee/sdk`):** TypeScript v0.8 `AuthDigestPreimage` signer (Protocol 30 `sorobanCredentialsAddressV2` compatible), vault/orbit admin helpers (`createAgentOrbit`, `approveMerchantOnChain`, `removeMerchantOnChain`, `setLimitsOnChain`, `setOrbitFrozenOnChain`), deterministic `#4001–#4013` error parser, and dual-protocol `apogeeFetch` (`x402` v2 + `MPP` auto-detection).
+- **`packages/cli` (`stellar-apogee`) + `skills/apogee-pay/SKILL.md`:** Native CLI (`stellar-apogee pay <url> --json`, `status`, `skill`) supporting both `x402` and `MPP`, plus a drop-in AI agent skill.
+- **`apps/demo-server` (`@apogee/demo-server`):** `x402` v2 and `MPP` paid endpoints (`/x402/market-oracle`, `/mpp/ai-inference`, `/x402/rogue-exfil`) + OpenZeppelin Channels relayer settler + Multi-Agent Orbit & telemetry API.
+- **`apps/mission-control` (`@apogee/mission-control`):** React + Vite Orbital Telemetry dashboard with **1-Click Judge Sandbox**, **Multi-Agent Orbit Switcher**, **Orbit Spend Gauge**, live **Update Limits (`set_limits`)** & **Revoke Merchant (`remove_merchant`)**, **4-Scenario Live Testnet Simulator (`x402` + `MPP` + `#4005` + `#4004`)**, **Just-in-Time Merchant Approval**, **Emergency Kill-Switch**, and **1-Click Copy CLI Command**.
 
 ---
 
@@ -38,10 +38,12 @@ AI agents can now pay for APIs, data, and compute autonomously over HTTP using *
 | **`ApogeeAccount` WASM Hash** | `b68209a62362956629666c1744b9a2db728be4a4c5996b8d71e042413a268f53` |
 
 ### Verified Live Testnet Transactions (via OpenZeppelin Channels Relayer)
-- **Install Agent Orbit (`add_context_rule` + `ApogeePolicy.install`):** [`0820096b...`](https://stellar.expert/explorer/testnet/tx/0820096b42a5698a8f8395f6fc1f6316c9708209f63ce6bba15cddfc9686ed41)
-- **Scenario 1 — Approved `x402` Spend (`0.25 aUSDC` -> `200 OK`, gasless OZ Channels):** [`e3acb4ec...`](https://stellar.expert/explorer/testnet/tx/e3acb4ec119ffa71d508afab9579e8bb2b9090234898eea41e3538430af5f6f0)
-- **Scenario 2B — Owner JIT Merchant Approval (`add_merchant`):** [`194917e8...`](https://stellar.expert/explorer/testnet/tx/194917e8c8b7dad61dbcf005cd9a76407b6154094fbf3666f08e2f9f50bce81a)
-- **Scenario 2B — Retry `x402` Spend After JIT Approval (`0.30 aUSDC` -> `200 OK`, gasless OZ Channels):** [`5e4706a3...`](https://stellar.expert/explorer/testnet/tx/5e4706a35e89ceb086b6e3d9b47f3c91ec88f3c8e0dea339e11345e83adb63d5)
+- **Install Agent Orbit (`add_context_rule` + `ApogeePolicy.install`):** [`0a4852d0...`](https://stellar.expert/explorer/testnet/tx/0a4852d0e5fdd52c552db7736360d184fd5ae545011951cdc7fdfe4d0744a7d7)
+- **Scenario 1 — Approved `x402` Spend (`0.25 aUSDC` -> `200 OK`, gasless OZ Channels):** [`9f80aeda...`](https://stellar.expert/explorer/testnet/tx/9f80aedafd97fd6be9272598b369b342542ef0b51eada7ac5d99d90833ba75df)
+- **Scenario 2 — Approved `MPP` Spend (`0.15 aUSDC` -> `200 OK`, gasless OZ Channels):** [`317bb0bd...`](https://stellar.expert/explorer/testnet/tx/317bb0bdfdca4d5b4d0168b5476418e532377132fff6e7774bdde3b299958dbd)
+- **Scenario 3B — Owner Updates Limits On-Chain (`set_limits` -> `0.75 aUSDC`):** [`7a491bf5...`](https://stellar.expert/explorer/testnet/tx/7a491bf56c8cf908dc389d3eb596e4abd370939fac6cbf77938636c9b6ba90e6)
+- **Scenario 3B — Owner JIT Merchant Approval (`add_merchant`):** [`037bba26...`](https://stellar.expert/explorer/testnet/tx/037bba267dca02b24dfe1276fa53e3af3de8be35415d5de037a286fbe5286ba4)
+- **Scenario 3B — Retry `x402` Spend After JIT Approval (`0.30 aUSDC` -> `200 OK`, gasless OZ Channels):** [`f8c71a6b...`](https://stellar.expert/explorer/testnet/tx/f8c71a6b25f588dc0b2b7ca0e096e3d3662623fd1b67fb80ac69f9dcd91877f2)
 
 ---
 
@@ -73,7 +75,7 @@ npm run verify:e2e
 
 ## Transparency: What Is Live vs. Fallback / Stretch
 
-- **100% Live on Stellar Testnet:** All four Soroban contracts (`ApogeePolicy`, `ApogeeAccount`, `Ed25519Verifier`, `DemoUsdc`), `AuthDigestPreimage` v0.8 signature verification, `x402` v2 payment settlement, rolling 24h cap (`#4004`), merchant allowlist (`#4005`), JIT `add_merchant`, and emergency kill-switch (`#4001`) execute live on Stellar Testnet.
+- **100% Live on Stellar Testnet:** All four Soroban contracts (`ApogeePolicy`, `ApogeeAccount`, `Ed25519Verifier`, `DemoUsdc`), `AuthDigestPreimage` v0.8 signature verification, **both `x402` v2 and `MPP` (`WWW-Authenticate: Payment`)** payment settlement, rolling 24h cap (`#4004`), merchant allowlist (`#4005`), live `set_limits`, JIT `add_merchant` / `remove_merchant`, and emergency kill-switch (`#4001`) execute live on Stellar Testnet.
 - **Relayer Mode:** When `OZ_CHANNELS_API_KEY` is set in `.env`, `apps/demo-server` submits detached Soroban `{ func, auth }` payloads directly through **OpenZeppelin Channels** (`https://channels.openzeppelin.com/testnet`). When judges clone without an OZ key, `apps/demo-server` transparently falls back to a local Testnet fee sponsor (`settlementMode: "testnet-sponsor-fallback"`) so the demo still runs end-to-end without requiring third-party credentials.
 - **Demo Token (`aUSDC`):** Uses our deployed SEP-41 `DemoUsdc` contract (`CASCT2FV...`) so the 1-Click Judge Sandbox never hits external Testnet USDC faucet rate limits. `ApogeePolicy` works identically with any SEP-41 token or Circle Testnet/Mainnet USDC SAC.
-- **Not Yet Implemented (Future Stretch):** `MPP` (`WWW-Authenticate: Payment`) protocol adapter, WebAuthn `secp256r1` Passkey browser signer (currently uses Ed25519 `Signer::External` via `Ed25519Verifier`), and Stellar Registry reproducible publish.
+- **Not Yet Implemented (Future Stretch):** WebAuthn `secp256r1` Passkey browser signer (currently uses Ed25519 `Signer::External` via `Ed25519Verifier`) and Stellar Registry reproducible publish.
