@@ -326,6 +326,7 @@ button:disabled {
   .workstation-grid {
     grid-template-columns: 320px minmax(0, 1fr);
   }
+
   .col-audit {
     grid-column: 1 / -1;
   }
@@ -346,7 +347,7 @@ button:disabled {
   box-shadow: var(--shadow-card);
 }
 
-.card + .card {
+.card+.card {
   margin-top: 16px;
 }
 
