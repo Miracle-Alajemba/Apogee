@@ -401,11 +401,12 @@ export default function App() {
         <div className="command-actions">
           <button
             className="btn btn-sm theme-toggle-btn"
+            style={{ width: 32, height: 32, padding: 0 }}
             onClick={handleToggleTheme}
-            title="Toggle Dark / Light Theme (Radial Reveal)"
+            title={theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            aria-label={theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
           >
-            {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
-            {theme === "dark" ? "Light" : "Dark"}
+            {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
           </button>
 
           {view === "overview" ? (
