@@ -125,7 +125,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
         {/* Clean, Unboxed Orbital Centerpiece */}
         <div className="orbital-stage" aria-hidden="true">
-          <svg viewBox="0 0 640 210" width="100%" style={{ maxWidth: 640, display: "block" }}>
+          <svg viewBox="0 0 640 210" width="100%" style={{ maxWidth: 940, display: "block" }}>
             <defs>
               <radialGradient id="apogeeGlow" cx="50%" cy="62%" r="50%">
                 <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.18" />
