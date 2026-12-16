@@ -101,11 +101,6 @@ export const LandingView: React.FC<LandingViewProps> = ({
     <div className="minimal-landing" ref={rootRef}>
       {/* 1. CENTERED BREATHABLE HERO */}
       <section className="minimal-hero">
-        <div className="minimal-eyebrow mono gsap-hero-item">
-          <span className="live-dot" style={{ color: "var(--status-ok)" }} />
-          Stellar Smart Accounts v0.8 · x402 &amp; MPP
-        </div>
-
         <h2 className="minimal-headline gsap-hero-item">
           Bounded autonomy for AI agents on Stellar.
         </h2>
