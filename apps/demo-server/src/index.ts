@@ -538,12 +538,16 @@ app.get("/api/orbit/:smartAccount/:ruleId", async (req, res) => {
       getTokenBalance(networkConfig, MERCHANT_BLOCKED),
     ]);
 
+    const proto = (req.get("x-forwarded-proto") || req.protocol || "http").split(",")[0].trim();
+    const host = req.get("host");
+    const publicOrigin = host ? `${proto}://${host}` : `http://127.0.0.1:${PORT}`;
+
     res.json({
       smartAccount,
       contextRuleId: numericRule,
       orbitName: matching?.name ?? `rule-${numericRule}`,
       cliSnippet: matching
-        ? `APOGEE_VAULT_ID=${smartAccount} APOGEE_RULE_ID=${numericRule} APOGEE_AGENT_SECRET=${matching.agentSecretKey} node packages/cli/dist/index.js pay http://127.0.0.1:${PORT}/mpp/ai-inference`
+        ? `APOGEE_VAULT_ID=${smartAccount} APOGEE_RULE_ID=${numericRule} APOGEE_AGENT_SECRET=${matching.agentSecretKey} node packages/cli/dist/index.js pay ${publicOrigin}/mpp/ai-inference`
         : null,
       orbit: status,
       balances: {

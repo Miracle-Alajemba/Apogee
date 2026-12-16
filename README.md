@@ -4,6 +4,10 @@
 
 **Built for Stellar Hacks: Full Orbit (2026).**
 
+- **Live Demo (Mission Control):** https://apogee-stellar.vercel.app
+- **Live Backend Health (x402 + MPP + OpenZeppelin Channels):** https://apogee-api-ice1.onrender.com/api/health
+- **GitHub Repository:** https://github.com/Miracle-Alajemba/Apogee
+
 ---
 
 ## The Problem & Why Existing Approaches Fall Short
