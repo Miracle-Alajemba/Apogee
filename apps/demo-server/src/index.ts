@@ -84,7 +84,7 @@ async function ensureOwnerAndVault(): Promise<{ owner: Keypair; vaultId: string 
   if (ownerKeypair && activeVaultId) {
     return { owner: ownerKeypair, vaultId: activeVaultId };
   }
-  console.log("ℹ️  No local owner key detected — provisioning ephemeral Friendbot Judge Vault on Stellar Testnet...");
+  console.log("ℹ️  No local owner key detected - provisioning ephemeral Friendbot Judge Vault on Stellar Testnet...");
   const provisioned = await provisionEphemeralJudgeVault({ config: networkConfig });
   ownerKeypair = provisioned.ownerKeypair;
   activeVaultId = provisioned.smartAccountId;

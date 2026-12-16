@@ -106,7 +106,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <h3>Giving an AI agent a wallet is a blank check.</h3>
             <p>
               Agents can now pay APIs autonomously over <span className="mono">x402</span> and{" "}
-              <span className="mono">MPP</span>—no credit cards or API keys. But one prompt
+              <span className="mono">MPP</span>, no credit cards or API keys. But one prompt
               injection, hallucination, or infinite retry loop can drain the entire wallet in
               seconds.
             </p>
@@ -144,7 +144,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               When the agent hits an <span className="mono">x402</span> or{" "}
               <span className="mono">MPP</span> paywall, it signs a scoped{" "}
               <span className="mono">AuthDigestPreimage</span> and settles via OpenZeppelin
-              Channels—holding zero XLM.
+              Channels, holding zero XLM.
             </p>
           </div>
 
@@ -195,7 +195,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
       <section className="minimal-bottom-cta gsap-reveal-section">
         <div className="gsap-reveal-item">
           <p className="bottom-cta-text">
-            Test all live scenarios on Stellar Testnet in 30 seconds—no wallet extension or API key
+            Test all live scenarios on Stellar Testnet in 30 seconds, no wallet extension or API key
             required.
           </p>
           <button

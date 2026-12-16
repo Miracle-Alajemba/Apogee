@@ -1,4 +1,4 @@
-# Apogee — Master Architecture & Hackathon Build Plan
+# Apogee - Master Architecture & Hackathon Build Plan
 
 **Tagline:** *Bounded Autonomy for AI Agent Payments on Stellar.*  
 *(In orbital mechanics, apogee is the hard outer limit of an orbit. In Web3, it is the hard on-chain limit of what your AI agent is allowed to spend.)*
@@ -49,10 +49,10 @@ apogee/
 
 ### A. Soroban `ApogeePolicy` Contract (`contracts/apogee-policy`)
 Plugs into an **OpenZeppelin `stellar-accounts` v0.8** Smart Account via `ContextRule` scoped to `CallContract(usdc_token_address)` on `transfer`:
-- `daily_cap: i128` — Rolling 24-hour (`86,400s`) spending ceiling.
-- `per_call_cap: i128` — Maximum single-request payment ceiling.
-- `enforce_allowlist: bool` & `allowed_merchants` — Fail-closed recipient checking (`O(1)` persistent map lookup).
-- `expires_at: u64` & `frozen: bool` — Session expiry + instant human kill-switch.
+- `daily_cap: i128` - Rolling 24-hour (`86,400s`) spending ceiling.
+- `per_call_cap: i128` - Maximum single-request payment ceiling.
+- `enforce_allowlist: bool` & `allowed_merchants` - Fail-closed recipient checking (`O(1)` persistent map lookup).
+- `expires_at: u64` & `frozen: bool` - Session expiry + instant human kill-switch.
 - Deterministic errors: `#4001 OrbitFrozen`, `#4002 SessionExpired`, `#4003 PerCallCapExceeded`, `#4004 DailyApogeeExceeded`, `#4005 MerchantNotAllowed`, `#4006 UnauthorizedContext`.
 - Emits structured `("apogee", "spend")` Soroban events for live indexing via Soroban RPC `getEvents`.
 

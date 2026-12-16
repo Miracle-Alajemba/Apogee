@@ -1,4 +1,4 @@
-# AGENTS.md — Running & Verifying Apogee
+# AGENTS.md - Running & Verifying Apogee
 
 This file gives judges and autonomous coding agents exact, reproducible commands to build, test, and run **Apogee** on Stellar Testnet.
 

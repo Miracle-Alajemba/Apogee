@@ -148,7 +148,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               code === 4005
                 ? `ApogeePolicy rejected transfer to unapproved merchant ${shortAddr(health?.merchants.blocked || "")}. Agent paused and escalated to human owner for Just-in-Time approval.`
                 : code === 4004
-                  ? `Rolling 24h Apogee ceiling reached. Soroban __check_auth refused further USDC outflow — autonomous loop safely contained.`
+                  ? `Rolling 24h Apogee ceiling reached. Soroban __check_auth refused further USDC outflow - autonomous loop safely contained.`
                   : data.policyError.description,
             protocol: data.protocol || "x402",
             httpStatus: 402,

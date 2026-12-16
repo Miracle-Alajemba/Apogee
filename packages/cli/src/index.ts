@@ -6,7 +6,7 @@ import { apogeeFetch, formatUsdc, getOrbitStatus, getTokenBalance } from "@apoge
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 
-const SKILL_TEXT = `# stellar-apogee — Bounded Autonomy CLI for AI Agents on Stellar
+const SKILL_TEXT = `# stellar-apogee - Bounded Autonomy CLI for AI Agents on Stellar
 
 Use \`stellar apogee\` (or \`apogee\`) to pay x402 AND MPP (Machine Payments Protocol)
 HTTP endpoints using a scoped Soroban Smart Account session key guarded by
@@ -139,7 +139,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`stellar-apogee — Bounded Autonomy CLI for AI Agent Payments on Stellar
+  console.log(`stellar-apogee - Bounded Autonomy CLI for AI Agent Payments on Stellar
 
 Usage:
   stellar-apogee pay <url> [--json]     Pay an x402 endpoint using your scoped session key

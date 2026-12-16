@@ -544,19 +544,19 @@ export default function App() {
                   <div className="metric-cell">
                     <div className="metric-label">Vault</div>
                     <div className="metric-val mono">
-                      {snapshot ? `${formatUsdc(snapshot.balances.vault)}` : "—"}
+                      {snapshot ? `${formatUsdc(snapshot.balances.vault)}` : "--"}
                     </div>
                   </div>
                   <div className="metric-cell">
                     <div className="metric-label">Remaining</div>
                     <div className="metric-val mono">
-                      {snapshot ? `${formatUsdc(snapshot.orbit.remainingBudget)}` : "—"}
+                      {snapshot ? `${formatUsdc(snapshot.orbit.remainingBudget)}` : "--"}
                     </div>
                   </div>
                   <div className="metric-cell">
                     <div className="metric-label">Per-Call</div>
                     <div className="metric-val mono">
-                      {snapshot ? `${formatUsdc(snapshot.orbit.perCallCap)}` : "—"}
+                      {snapshot ? `${formatUsdc(snapshot.orbit.perCallCap)}` : "--"}
                     </div>
                   </div>
                 </div>

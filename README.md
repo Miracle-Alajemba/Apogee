@@ -1,4 +1,4 @@
-# Apogee — Bounded Autonomy for AI Agent Payments on Stellar
+# Apogee - Bounded Autonomy for AI Agent Payments on Stellar
 
 > *In orbital mechanics, **apogee** is the hard outer limit of an orbit. In Web3, it is the hard on-chain limit of what your AI agent is allowed to spend.*
 
@@ -8,11 +8,11 @@
 
 ## The Problem & Why Existing Approaches Fall Short
 
-AI agents can now pay for APIs, data, and compute autonomously over HTTP using **x402** and **MPP**—no API keys, no credit cards, no subscriptions. The catch? Giving an AI agent a wallet key today is giving it a blank check. If the agent hallucinates, loops infinitely, or falls for a prompt injection, it can drain the entire wallet in seconds.
+AI agents can now pay for APIs, data, and compute autonomously over HTTP using **x402** and **MPP**, no API keys, no credit cards, no subscriptions. The catch? Giving an AI agent a wallet key today is giving it a blank check. If the agent hallucinates, loops infinitely, or falls for a prompt injection, it can drain the entire wallet in seconds.
 
 Existing workarounds all break down in production:
-- **Client-side SDK spend limits (`@x402/fetch` wrappers):** Enforced inside the same runtime as the AI agent—trivially bypassed if the agent process or prompt context is compromised.
-- **Centralized custodial middleware:** Reintroduces trusted third-party custody, API keys, and single points of failure—defeating the point of permissionless Stellar settlement.
+- **Client-side SDK spend limits (`@x402/fetch` wrappers):** Enforced inside the same runtime as the AI agent, trivially bypassed if the agent process or prompt context is compromised.
+- **Centralized custodial middleware:** Reintroduces trusted third-party custody, API keys, and single points of failure, defeating the point of permissionless Stellar settlement.
 - **Fragmented burner `G...` wallets:** Forces developers to split USDC across dozens of separate accounts, fund every single agent with XLM for gas, and manually monitor balances.
 
 ---
@@ -22,13 +22,13 @@ Existing workarounds all break down in production:
 Apogee is a buyer-side cryptographic spend firewall combining four 2026 Stellar launches into one cohesive runtime:
 
 1. **Unbypassable On-Chain `ApogeePolicy` on OpenZeppelin Smart Accounts `v0.8`:** A custom Soroban Rust `Policy` contract invoked atomically inside `__check_auth` on every SEP-41 `transfer(from, to, amount)`, enforcing:
-   - **`#4004 DailyApogeeExceeded`** — Rolling 24-hour (`17,280`-ledger) cumulative spending ceiling.
-   - **`#4003 PerCallCapExceeded`** — Maximum single-request payment cap.
-   - **`#4005 MerchantNotAllowed`** — Fail-closed recipient destination allowlist.
-   - **`#4002 SessionExpired`** — Automatic on-chain session expiration.
-   - **`#4001 OrbitFrozen`** — Instant single-ledger emergency kill-switch.
+   - **`#4004 DailyApogeeExceeded`** - Rolling 24-hour (`17,280`-ledger) cumulative spending ceiling.
+   - **`#4003 PerCallCapExceeded`** - Maximum single-request payment cap.
+   - **`#4005 MerchantNotAllowed`** - Fail-closed recipient destination allowlist.
+   - **`#4002 SessionExpired`** - Automatic on-chain session expiration.
+   - **`#4001 OrbitFrozen`** - Instant single-ledger emergency kill-switch.
 2. **Unified `x402` + `MPP` Agent Checkout:** `@apogee/sdk`, the `stellar-apogee` CLI plugin, and `skills/apogee-pay/SKILL.md` auto-detect **both** `x402` v2 (`PAYMENT-REQUIRED`) and `MPP` (`WWW-Authenticate: Payment`) HTTP `402` challenges seamlessly.
-3. **Gasless Multi-Agent Orbits via OpenZeppelin Channels:** One funded Smart Account vault governs multiple isolated agent session keys (`Signer::External` Ed25519). Every agent holds **0 XLM**—fees are sponsored gaslessly through `@openzeppelin/relayer-plugin-channels`.
+3. **Gasless Multi-Agent Orbits via OpenZeppelin Channels:** One funded Smart Account vault governs multiple isolated agent session keys (`Signer::External` Ed25519). Every agent holds **0 XLM**, fees are sponsored gaslessly through `@openzeppelin/relayer-plugin-channels`.
 4. **Human-in-the-Loop Governance (Mission Control):** Live on-chain `set_limits`, `remove_merchant`, emergency `set_frozen`, and **1-click Just-in-Time `add_merchant` approval** when an agent escalates a `#4005` block.
 
 ### Target Users
@@ -63,11 +63,11 @@ Apogee is a buyer-side cryptographic spend firewall combining four 2026 Stellar 
 
 ### Verified Live Testnet Transactions (via OpenZeppelin Channels Relayer)
 - **Install Agent Orbit (`add_context_rule` + `ApogeePolicy.install`):** [`fbeaf8ea...`](https://stellar.expert/explorer/testnet/tx/fbeaf8ea287955caa3580a033719244a3e45654e7995820517bb9ad1556da77c)
-- **Scenario 1 — Approved `x402` Spend (`0.25 aUSDC` -> `200 OK`, gasless OZ Channels):** [`77fbce3a...`](https://stellar.expert/explorer/testnet/tx/77fbce3ac31b17563d89f12ac6702af63a79a4964b097858e171f4d6548cd592)
-- **Scenario 2 — Approved `MPP` Spend (`0.15 aUSDC` -> `200 OK`, gasless OZ Channels):** [`480a4792...`](https://stellar.expert/explorer/testnet/tx/480a4792d5bc4c96d534702e25e48d9f9284e6225885ae4154b5b82516bd52bf)
-- **Scenario 3B — Owner Updates Limits On-Chain (`set_limits` -> `0.75 aUSDC`):** [`a30cb96d...`](https://stellar.expert/explorer/testnet/tx/a30cb96d077027d588ea9f805e5ff634b9cdf3171d721c5b8932a74200b9de14)
-- **Scenario 3B — Owner JIT Merchant Approval (`add_merchant`):** [`00f9d75a...`](https://stellar.expert/explorer/testnet/tx/00f9d75ac7f34d9c02c84e30458716eae1de6e3fc87ecda3193e6a2a16032975)
-- **Scenario 3B — Retry `x402` Spend After JIT Approval (`0.30 aUSDC` -> `200 OK`, gasless OZ Channels):** [`321021c7...`](https://stellar.expert/explorer/testnet/tx/321021c7b1d7f85a9ce0b26dc20cf65eceddc7db631fbad5d7551eb411dd7db8)
+- **Scenario 1 - Approved `x402` Spend (`0.25 aUSDC` -> `200 OK`, gasless OZ Channels):** [`77fbce3a...`](https://stellar.expert/explorer/testnet/tx/77fbce3ac31b17563d89f12ac6702af63a79a4964b097858e171f4d6548cd592)
+- **Scenario 2 - Approved `MPP` Spend (`0.15 aUSDC` -> `200 OK`, gasless OZ Channels):** [`480a4792...`](https://stellar.expert/explorer/testnet/tx/480a4792d5bc4c96d534702e25e48d9f9284e6225885ae4154b5b82516bd52bf)
+- **Scenario 3B - Owner Updates Limits On-Chain (`set_limits` -> `0.75 aUSDC`):** [`a30cb96d...`](https://stellar.expert/explorer/testnet/tx/a30cb96d077027d588ea9f805e5ff634b9cdf3171d721c5b8932a74200b9de14)
+- **Scenario 3B - Owner JIT Merchant Approval (`add_merchant`):** [`00f9d75a...`](https://stellar.expert/explorer/testnet/tx/00f9d75ac7f34d9c02c84e30458716eae1de6e3fc87ecda3193e6a2a16032975)
+- **Scenario 3B - Retry `x402` Spend After JIT Approval (`0.30 aUSDC` -> `200 OK`, gasless OZ Channels):** [`321021c7...`](https://stellar.expert/explorer/testnet/tx/321021c7b1d7f85a9ce0b26dc20cf65eceddc7db631fbad5d7551eb411dd7db8)
 
 ---
 
@@ -77,7 +77,7 @@ Apogee is a buyer-side cryptographic spend firewall combining four 2026 Stellar 
 - **Node.js `>= 22`** (tested on `v24.12.0`)
 - *(Optional, only if rebuilding Rust contracts)* Rust with `wasm32v1-none` target and `stellar` CLI
 
-### Quickstart (One Command — Zero API Keys Required)
+### Quickstart (One Command - Zero API Keys Required)
 ```bash
 npm install
 npm run demo

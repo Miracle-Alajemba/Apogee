@@ -103,11 +103,11 @@ const newSection = `## Verified Stellar Testnet Deployment
 
 ### Verified Live Testnet Transactions (via OpenZeppelin Channels Relayer)
 - **Install Agent Orbit (\`add_context_rule\` + \`ApogeePolicy.install\`):** [\`${txInstall.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txInstall})
-- **Scenario 1 — Approved \`x402\` Spend (\`0.25 aUSDC\` -> \`200 OK\`, gasless OZ Channels):** [\`${txX402.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txX402})
-- **Scenario 2 — Approved \`MPP\` Spend (\`0.15 aUSDC\` -> \`200 OK\`, gasless OZ Channels):** [\`${txMpp.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txMpp})
-- **Scenario 3B — Owner Updates Limits On-Chain (\`set_limits\` -> \`0.75 aUSDC\`):** [\`${txLimits.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txLimits})
-- **Scenario 3B — Owner JIT Merchant Approval (\`add_merchant\`):** [\`${txJit.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txJit})
-- **Scenario 3B — Retry \`x402\` Spend After JIT Approval (\`0.30 aUSDC\` -> \`200 OK\`, gasless OZ Channels):** [\`${txRetry.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txRetry})`;
+- **Scenario 1 - Approved \`x402\` Spend (\`0.25 aUSDC\` -> \`200 OK\`, gasless OZ Channels):** [\`${txX402.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txX402})
+- **Scenario 2 - Approved \`MPP\` Spend (\`0.15 aUSDC\` -> \`200 OK\`, gasless OZ Channels):** [\`${txMpp.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txMpp})
+- **Scenario 3B - Owner Updates Limits On-Chain (\`set_limits\` -> \`0.75 aUSDC\`):** [\`${txLimits.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txLimits})
+- **Scenario 3B - Owner JIT Merchant Approval (\`add_merchant\`):** [\`${txJit.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txJit})
+- **Scenario 3B - Retry \`x402\` Spend After JIT Approval (\`0.30 aUSDC\` -> \`200 OK\`, gasless OZ Channels):** [\`${txRetry.slice(0, 8)}...\`](https://stellar.expert/explorer/testnet/tx/${txRetry})`;
 
 readme = readme.replace(
   /## Verified Stellar Testnet Deployment[\s\S]*?(?=\n---\n\n## How to Run)/,

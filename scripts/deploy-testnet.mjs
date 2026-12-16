@@ -202,7 +202,7 @@ APOGEE_OWNER_ADDRESS=${ownerAddress}
 APOGEE_MERCHANT_APPROVED_ADDRESS=${merchantApproved}
 APOGEE_MERCHANT_BLOCKED_ADDRESS=${merchantBlocked}
 
-# OpenZeppelin Channels Testnet Relayer (add your key here — never commit .env)
+# OpenZeppelin Channels Testnet Relayer (add your key here - never commit .env)
 OZ_CHANNELS_API_KEY=${existingOzKey}
 OZ_CHANNELS_BASE_URL=https://channels.openzeppelin.com/testnet
 

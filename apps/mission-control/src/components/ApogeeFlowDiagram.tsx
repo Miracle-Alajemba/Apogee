@@ -43,7 +43,7 @@ export const ApogeeFlowDiagram: React.FC = () => {
         .to(".pkt-ok", { attr: { cx: 290, cy: 176 }, duration: 0.28, ease: "power2.out" })
         .call(() => {
           setPhaseKind("ok");
-          setPhaseLabel("CYCLE 01 · SETTLED — OpenZeppelin Channels relays 0.25 aUSDC (HTTP 200 OK)");
+          setPhaseLabel("CYCLE 01 · SETTLED - OpenZeppelin Channels relays 0.25 aUSDC (HTTP 200 OK)");
         })
         .to(".flow-box-pass", { fillOpacity: 0.16, strokeOpacity: 1, strokeWidth: 2, duration: 0.3 })
         .to(".pkt-ok", { opacity: 0, duration: 0.2 })
@@ -71,7 +71,7 @@ export const ApogeeFlowDiagram: React.FC = () => {
         .to(".pkt-err", { attr: { cx: 724, cy: 176 }, duration: 0.45, ease: "power2.out" })
         .call(() => {
           setPhaseKind("err");
-          setPhaseLabel("CYCLE 02 · ABORTED ON-CHAIN — #4005 MerchantNotAllowed · 0.00 aUSDC moved");
+          setPhaseLabel("CYCLE 02 · ABORTED ON-CHAIN - #4005 MerchantNotAllowed · 0.00 aUSDC moved");
         })
         .to(".flow-box-block", { fillOpacity: 0.16, strokeOpacity: 1, strokeWidth: 2, duration: 0.3 })
         .to(".pkt-err", { opacity: 0, duration: 0.2 })
