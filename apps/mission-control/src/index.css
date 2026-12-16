@@ -1685,3 +1685,57 @@ button:disabled {
   background: var(--accent-primary-soft);
   color: var(--accent-primary);
 }
+
+/* ==========================================================================
+   PRECISION GSAP PROTOCOL FLOW DIAGRAM (ApogeeFlowDiagram)
+   ========================================================================== */
+.arch-diagram-wrap {
+  width: 100%;
+  max-width: 980px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  padding: 16px 20px 14px;
+  text-align: left;
+}
+
+.arch-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-bottom: 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.74rem;
+}
+
+.arch-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent-primary);
+}
+
+.arch-dot.ok {
+  background: var(--status-ok);
+}
+
+.arch-dot.err {
+  background: var(--status-err);
+}
+
+.arch-status-text {
+  color: var(--text-secondary);
+}
+
+.arch-status-text.ok {
+  color: var(--status-ok);
+  font-weight: 600;
+}
+
+.arch-status-text.err {
+  color: var(--status-err-text);
+  font-weight: 600;
+}

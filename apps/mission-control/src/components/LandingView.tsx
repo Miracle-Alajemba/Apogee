@@ -3,6 +3,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowRight, ExternalLink, Play } from "lucide-react";
 import { HealthResponse, shortAddr } from "../types";
+import { ApogeeFlowDiagram } from "./ApogeeFlowDiagram";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -26,54 +27,21 @@ export const LandingView: React.FC<LandingViewProps> = ({
       // Hero staggered entrance
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
       tl.from(".gsap-hero-item", {
-        y: 24,
+        y: 22,
         opacity: 0,
-        duration: 0.72,
-        stagger: 0.1,
+        duration: 0.68,
+        stagger: 0.09,
         clearProps: "transform",
       }).from(
         ".orbital-stage",
         {
-          y: 28,
+          y: 24,
           opacity: 0,
-          duration: 0.85,
+          duration: 0.75,
           clearProps: "transform",
         },
-        "-=0.45",
+        "-=0.4",
       );
-
-      // Orbital arc stroke draw-in
-      const arc = rootRef.current?.querySelector<SVGPathElement>(".orbit-active-arc");
-      if (arc) {
-        const len = arc.getTotalLength();
-        gsap.set(arc, { strokeDasharray: len, strokeDashoffset: len });
-        gsap.to(arc, {
-          strokeDashoffset: 0,
-          duration: 1.35,
-          delay: 0.25,
-          ease: "power2.out",
-        });
-      }
-
-      // Satellite halo subtle breathing pulse
-      gsap.to(".orbit-sat-halo", {
-        scale: 1.45,
-        opacity: 0.06,
-        transformOrigin: "center center",
-        duration: 1.8,
-        repeat: -1,
-        yoyo: true,
-        ease: "sine.inOut",
-      });
-
-      // Gentle ambient orbital drift
-      gsap.to(".orbital-stage svg", {
-        y: -5,
-        duration: 3.2,
-        repeat: -1,
-        yoyo: true,
-        ease: "sine.inOut",
-      });
 
       // ScrollTrigger reveals for below-the-fold sections
       gsap.utils.toArray<HTMLElement>(".gsap-reveal-section").forEach((section) => {
@@ -123,99 +91,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
           </button>
         </div>
 
-        {/* Clean, Unboxed Orbital Centerpiece */}
-        <div className="orbital-stage" aria-hidden="true">
-          <svg viewBox="0 0 640 210" width="100%" style={{ maxWidth: 940, display: "block" }}>
-            <defs>
-              <radialGradient id="apogeeGlow" cx="50%" cy="62%" r="50%">
-                <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.18" />
-                <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="orbitArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.15" />
-                <stop offset="68%" stopColor="var(--accent-primary)" stopOpacity="0.95" />
-                <stop offset="100%" stopColor="var(--status-warn)" stopOpacity="1" />
-              </linearGradient>
-            </defs>
-
-            <ellipse cx="320" cy="148" rx="250" ry="74" fill="url(#apogeeGlow)" />
-
-            <path
-              d="M 48 168 A 272 132 0 0 1 592 168"
-              fill="none"
-              stroke="var(--gauge-ring)"
-              strokeWidth="1"
-              strokeDasharray="3 7"
-            />
-
-            <path
-              d="M 96 168 A 224 108 0 0 1 544 168"
-              fill="none"
-              stroke="var(--gauge-track)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-
-            <path
-              className="orbit-active-arc"
-              d="M 96 168 A 224 108 0 0 1 482 94"
-              fill="none"
-              stroke="url(#orbitArcGrad)"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-
-            <line
-              x1="544"
-              y1="156"
-              x2="544"
-              y2="180"
-              stroke="var(--status-warn)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-            <text
-              x="544"
-              y="198"
-              textAnchor="middle"
-              fill="var(--status-warn)"
-              fontSize="10"
-              fontWeight="600"
-              fontFamily="JetBrains Mono, monospace"
-              letterSpacing="1.6"
-            >
-              APOGEE
-            </text>
-
-            <circle
-              className="orbit-sat-halo"
-              cx="482"
-              cy="94"
-              r="12"
-              fill="var(--accent-primary)"
-              opacity="0.22"
-            />
-            <circle
-              cx="482"
-              cy="94"
-              r="5.5"
-              fill="var(--bg-canvas)"
-              stroke="var(--accent-primary)"
-              strokeWidth="2.5"
-            />
-
-            <text
-              x="96"
-              y="198"
-              textAnchor="middle"
-              fill="var(--text-muted)"
-              fontSize="10"
-              fontFamily="JetBrains Mono, monospace"
-              letterSpacing="1.2"
-            >
-              VAULT
-            </text>
-          </svg>
+        {/* Real GSAP-Animated Protocol Execution Flow */}
+        <div className="orbital-stage">
+          <ApogeeFlowDiagram />
         </div>
       </section>
 
