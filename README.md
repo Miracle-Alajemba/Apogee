@@ -55,19 +55,19 @@ Apogee is a buyer-side cryptographic spend firewall combining four 2026 Stellar 
 
 | Component | Testnet Contract ID / Hash |
 | :--- | :--- |
-| **`ApogeePolicy`** | [`CCVQTHN5BJ4X672VRCKQ57IQV4XCBDFFBG7BLGYMSL2BTUONB3SFPMYP`](https://stellar.expert/explorer/testnet/contract/CCVQTHN5BJ4X672VRCKQ57IQV4XCBDFFBG7BLGYMSL2BTUONB3SFPMYP) |
-| **`ApogeeAccount` Default Vault** | [`CALZKDRHYKWQ6Y3RL5DNLC5U5NSS32KHJTI7GL3H4MREB3KZCSO4XOXA`](https://stellar.expert/explorer/testnet/contract/CALZKDRHYKWQ6Y3RL5DNLC5U5NSS32KHJTI7GL3H4MREB3KZCSO4XOXA) |
-| **`Ed25519Verifier`** | [`CCJNA6KKA6UASANLB5DXGG5MQTNS2AIRFOTN5GVFVI3YSRUVH7FRAW3Q`](https://stellar.expert/explorer/testnet/contract/CCJNA6KKA6UASANLB5DXGG5MQTNS2AIRFOTN5GVFVI3YSRUVH7FRAW3Q) |
-| **`DemoUsdc` (`aUSDC`)** | [`CASCT2FVSME2UAD7AG5WX6IXSW2HOOAOB24AKRHXCJQZ26UO5O5JHVJ3`](https://stellar.expert/explorer/testnet/contract/CASCT2FVSME2UAD7AG5WX6IXSW2HOOAOB24AKRHXCJQZ26UO5O5JHVJ3) |
+| **`ApogeePolicy`** | [`CAFS3JVMV5OSXASS5IZECCQGDZGAAXIZ55ODUBL7M6QIRCYI6YEVNWMW`](https://stellar.expert/explorer/testnet/contract/CAFS3JVMV5OSXASS5IZECCQGDZGAAXIZ55ODUBL7M6QIRCYI6YEVNWMW) |
+| **`ApogeeAccount` Default Vault** | [`CB245QZVTKOBID6R3AGVPJD5NQHWYBLIBWPHOH6JD4EAUZAGSP4K6M6D`](https://stellar.expert/explorer/testnet/contract/CB245QZVTKOBID6R3AGVPJD5NQHWYBLIBWPHOH6JD4EAUZAGSP4K6M6D) |
+| **`Ed25519Verifier`** | [`CCU7UIGC5H3LDMBQVIEPYD26F4REW2J5B576BVAFPQKSGRDSN6W2YBBZ`](https://stellar.expert/explorer/testnet/contract/CCU7UIGC5H3LDMBQVIEPYD26F4REW2J5B576BVAFPQKSGRDSN6W2YBBZ) |
+| **`DemoUsdc` (`aUSDC`)** | [`CAV4ENX7ZIHGMTNKFMD6GAAFF2WOGKWJA6PEAYRQCEPZHZFDLJV67AYE`](https://stellar.expert/explorer/testnet/contract/CAV4ENX7ZIHGMTNKFMD6GAAFF2WOGKWJA6PEAYRQCEPZHZFDLJV67AYE) |
 | **`ApogeeAccount` WASM Hash** | `b68209a62362956629666c1744b9a2db728be4a4c5996b8d71e042413a268f53` |
 
 ### Verified Live Testnet Transactions (via OpenZeppelin Channels Relayer)
-- **Install Agent Orbit (`add_context_rule` + `ApogeePolicy.install`):** [`0a4852d0...`](https://stellar.expert/explorer/testnet/tx/0a4852d0e5fdd52c552db7736360d184fd5ae545011951cdc7fdfe4d0744a7d7)
-- **Scenario 1 — Approved `x402` Spend (`0.25 aUSDC` -> `200 OK`, gasless OZ Channels):** [`9f80aeda...`](https://stellar.expert/explorer/testnet/tx/9f80aedafd97fd6be9272598b369b342542ef0b51eada7ac5d99d90833ba75df)
-- **Scenario 2 — Approved `MPP` Spend (`0.15 aUSDC` -> `200 OK`, gasless OZ Channels):** [`317bb0bd...`](https://stellar.expert/explorer/testnet/tx/317bb0bdfdca4d5b4d0168b5476418e532377132fff6e7774bdde3b299958dbd)
-- **Scenario 3B — Owner Updates Limits On-Chain (`set_limits` -> `0.75 aUSDC`):** [`7a491bf5...`](https://stellar.expert/explorer/testnet/tx/7a491bf56c8cf908dc389d3eb596e4abd370939fac6cbf77938636c9b6ba90e6)
-- **Scenario 3B — Owner JIT Merchant Approval (`add_merchant`):** [`037bba26...`](https://stellar.expert/explorer/testnet/tx/037bba267dca02b24dfe1276fa53e3af3de8be35415d5de037a286fbe5286ba4)
-- **Scenario 3B — Retry `x402` Spend After JIT Approval (`0.30 aUSDC` -> `200 OK`, gasless OZ Channels):** [`f8c71a6b...`](https://stellar.expert/explorer/testnet/tx/f8c71a6b25f588dc0b2b7ca0e096e3d3662623fd1b67fb80ac69f9dcd91877f2)
+- **Install Agent Orbit (`add_context_rule` + `ApogeePolicy.install`):** [`fbeaf8ea...`](https://stellar.expert/explorer/testnet/tx/fbeaf8ea287955caa3580a033719244a3e45654e7995820517bb9ad1556da77c)
+- **Scenario 1 — Approved `x402` Spend (`0.25 aUSDC` -> `200 OK`, gasless OZ Channels):** [`77fbce3a...`](https://stellar.expert/explorer/testnet/tx/77fbce3ac31b17563d89f12ac6702af63a79a4964b097858e171f4d6548cd592)
+- **Scenario 2 — Approved `MPP` Spend (`0.15 aUSDC` -> `200 OK`, gasless OZ Channels):** [`480a4792...`](https://stellar.expert/explorer/testnet/tx/480a4792d5bc4c96d534702e25e48d9f9284e6225885ae4154b5b82516bd52bf)
+- **Scenario 3B — Owner Updates Limits On-Chain (`set_limits` -> `0.75 aUSDC`):** [`a30cb96d...`](https://stellar.expert/explorer/testnet/tx/a30cb96d077027d588ea9f805e5ff634b9cdf3171d721c5b8932a74200b9de14)
+- **Scenario 3B — Owner JIT Merchant Approval (`add_merchant`):** [`00f9d75a...`](https://stellar.expert/explorer/testnet/tx/00f9d75ac7f34d9c02c84e30458716eae1de6e3fc87ecda3193e6a2a16032975)
+- **Scenario 3B — Retry `x402` Spend After JIT Approval (`0.30 aUSDC` -> `200 OK`, gasless OZ Channels):** [`321021c7...`](https://stellar.expert/explorer/testnet/tx/321021c7b1d7f85a9ce0b26dc20cf65eceddc7db631fbad5d7551eb411dd7db8)
 
 ---
 

@@ -8,10 +8,8 @@ echo "==> Apogee Dec 14 Submission Preparation"
 echo "    Working directory: $ROOT_DIR"
 
 if [[ -f "$ROOT_DIR/.env" ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "$ROOT_DIR/.env"
-  set +a
+  OZ_CHANNELS_API_KEY="$(node -e 'require("dotenv").config(); process.stdout.write((process.env.OZ_CHANNELS_API_KEY || "").trim());')"
+  export OZ_CHANNELS_API_KEY
 fi
 
 if [[ -z "${OZ_CHANNELS_API_KEY:-}" ]]; then
@@ -25,11 +23,22 @@ echo "==> 1/4 Deploying fresh in-window contracts to Stellar Testnet..."
 npm run build:contracts
 npm run deploy:testnet
 
-# Reload fresh contract IDs written into .env
-set -a
-# shellcheck disable=SC1091
-source "$ROOT_DIR/.env"
-set +a
+# Reload fresh public contract IDs written into .env (via dotenv to tolerate whitespace)
+eval "$(node -e '
+const fs = require("node:fs");
+const dotenv = require("dotenv");
+const parsed = dotenv.parse(fs.readFileSync(process.argv[1], "utf8"));
+const keys = [
+  "APOGEE_POLICY_CONTRACT_ID",
+  "APOGEE_ACCOUNT_WASM_HASH",
+  "APOGEE_ED25519_VERIFIER_CONTRACT_ID",
+  "APOGEE_DEMO_USDC_CONTRACT_ID",
+  "APOGEE_DEFAULT_VAULT_CONTRACT_ID",
+];
+for (const k of keys) {
+  if (parsed[k]) console.log(`export ${k}=${JSON.stringify(parsed[k].trim())}`);
+}
+' "$ROOT_DIR/.env")"
 
 echo "==> 2/4 Rebuilding TypeScript packages & Mission Control UI..."
 npm run build
