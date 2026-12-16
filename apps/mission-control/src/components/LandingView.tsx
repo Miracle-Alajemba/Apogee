@@ -75,7 +75,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
         <p className="minimal-sub gsap-hero-item">
           Set a daily USDC limit and an approved merchant list on-chain. Your AI agents pay APIs
-          autonomously—and fail closed the moment they cross the line.
+          autonomously and fail closed the moment they cross the line.
         </p>
 
         <div className="minimal-actions gsap-hero-item">
