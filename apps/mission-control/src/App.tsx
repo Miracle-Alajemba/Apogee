@@ -24,6 +24,7 @@ import {
   Unlock,
   Zap,
 } from "lucide-react";
+import { apiUrl } from "./api";
 import { AgentWorkspace } from "./components/AgentWorkspace";
 import { ApogeeLogo } from "./components/ApogeeLogo";
 import { LandingView } from "./components/LandingView";
@@ -163,7 +164,10 @@ export default function App() {
 
   const refreshAll = useCallback(async (overrideVault?: string, overrideRuleId?: number) => {
     try {
-      const [hRes, tRes] = await Promise.all([fetch("/api/health"), fetch("/api/telemetry")]);
+      const [hRes, tRes] = await Promise.all([
+        fetch(apiUrl("/api/health")),
+        fetch(apiUrl("/api/telemetry")),
+      ]);
       const hData = (await hRes.json()) as HealthResponse;
       const tData = (await tRes.json()) as { events: TelemetryEvent[] };
       setHealth(hData);
@@ -172,7 +176,7 @@ export default function App() {
       const vault = overrideVault ?? hData.activeSandbox?.smartAccountId;
       const ruleId = overrideRuleId ?? hData.activeSandbox?.contextRuleId;
       if (vault && ruleId !== undefined) {
-        const oRes = await fetch(`/api/orbit/${vault}/${ruleId}`);
+        const oRes = await fetch(apiUrl(`/api/orbit/${vault}/${ruleId}`));
         if (oRes.ok) {
           const snap = (await oRes.json()) as OrbitSnapshot;
           setSnapshot(snap);
@@ -199,7 +203,7 @@ export default function App() {
       text: "Installing new Agent Orbit ContextRule + ApogeePolicy on Stellar Testnet…",
     });
     try {
-      const res = await fetch("/api/sandbox/bootstrap", {
+      const res = await fetch(apiUrl("/api/sandbox/bootstrap"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -224,7 +228,7 @@ export default function App() {
   const handleSelectOrbit = async (ruleId: number) => {
     setBusyAction("select");
     try {
-      await fetch("/api/sandbox/select", {
+      await fetch(apiUrl("/api/sandbox/select"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ contextRuleId: ruleId }),
@@ -238,7 +242,7 @@ export default function App() {
   const handleApproveMerchant = async (merchantAddress: string): Promise<boolean> => {
     setBusyAction("jit");
     try {
-      const res = await fetch("/api/orbit/approve-merchant", {
+      const res = await fetch(apiUrl("/api/orbit/approve-merchant"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ merchantAddress }),
@@ -266,7 +270,7 @@ export default function App() {
       text: `Signing owner tx remove_merchant(${shortAddr(merchantAddress)}) on Testnet…`,
     });
     try {
-      const res = await fetch("/api/orbit/remove-merchant", {
+      const res = await fetch(apiUrl("/api/orbit/remove-merchant"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ merchantAddress }),
@@ -300,7 +304,7 @@ export default function App() {
     setBusyAction("limits");
     setToast({ kind: "info", text: "Updating on-chain ApogeePolicy limits on Stellar Testnet…" });
     try {
-      const res = await fetch("/api/orbit/limits", {
+      const res = await fetch(apiUrl("/api/orbit/limits"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -331,7 +335,7 @@ export default function App() {
       text: nextFrozen ? "Activating on-chain Emergency Kill-Switch…" : "Unfreezing Agent Orbit…",
     });
     try {
-      const res = await fetch("/api/orbit/freeze", {
+      const res = await fetch(apiUrl("/api/orbit/freeze"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ frozen: nextFrozen }),

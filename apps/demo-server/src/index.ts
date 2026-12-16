@@ -32,7 +32,7 @@ import { verifyAndSettleX402 } from "./settler.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
-const PORT = Number(process.env.DEMO_SERVER_PORT || 4020);
+const PORT = Number(process.env.PORT || process.env.DEMO_SERVER_PORT || 4020);
 const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET;
 
@@ -787,8 +787,8 @@ app.post("/api/simulate", async (req, res) => {
   res.json(result);
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 Apogee Demo Server listening on http://127.0.0.1:${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`🚀 Apogee Demo Server listening on http://0.0.0.0:${PORT}`);
   console.log(`   Protocols       : x402 v2 + MPP (WWW-Authenticate: Payment)`);
   console.log(
     `   Settlement Mode : ${

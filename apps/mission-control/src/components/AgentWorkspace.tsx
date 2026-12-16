@@ -11,6 +11,7 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
+import { apiUrl } from "../api";
 import { HealthResponse, OrbitSnapshot, formatUsdc, shortAddr } from "../types";
 
 export interface AgentTraceEntry {
@@ -113,7 +114,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
           body: `${step.rationale} Signing scoped Ed25519 AuthDigestPreimage (Rule #${snapshot?.contextRuleId ?? "?"}) without touching master keys or XLM…`,
         });
 
-        const res = await fetch("/api/simulate", {
+        const res = await fetch(apiUrl("/api/simulate"), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ endpoint: step.endpoint }),
