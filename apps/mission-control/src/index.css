@@ -1078,7 +1078,7 @@ button:disabled {
 .minimal-landing {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 72px 24px 48px;
+  padding: 28px 24px 48px;
 }
 
 .minimal-hero {
@@ -1086,8 +1086,6 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  min-height: calc(100vh - 140px);
-  justify-content: center;
 }
 
 .minimal-eyebrow {
@@ -1782,9 +1780,12 @@ button:disabled {
     font-size: 0.78rem;
   }
 
+  .minimal-landing {
+    padding: 16px 8px 36px;
+  }
+
   .minimal-hero {
-    padding-top: 28px;
-    min-height: auto;
+    padding-top: 0;
   }
 
   .minimal-actions {
