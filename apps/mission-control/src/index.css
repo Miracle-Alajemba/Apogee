@@ -1739,3 +1739,64 @@ button:disabled {
   color: var(--status-err-text);
   font-weight: 600;
 }
+
+/* Mobile Responsive Navbar & Hero Polish */
+@media (max-width: 640px) {
+  .workstation {
+    padding: 10px 12px 36px;
+  }
+
+  .command-bar {
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .command-bar .brand-cluster {
+    order: 1;
+    gap: 8px;
+  }
+
+  .command-bar .brand-title {
+    font-size: 0.94rem;
+    letter-spacing: 0.08em;
+  }
+
+  .command-bar .command-actions {
+    order: 2;
+    gap: 6px;
+  }
+
+  .command-bar .view-switch {
+    order: 3;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+  }
+
+  .command-bar .view-switch-btn {
+    width: 100%;
+    text-align: center;
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+
+  .minimal-hero {
+    padding-top: 28px;
+    min-height: auto;
+  }
+
+  .minimal-actions {
+    width: 100%;
+    gap: 12px;
+  }
+
+  .minimal-cta {
+    width: 100%;
+    justify-content: center;
+    white-space: nowrap;
+    padding: 12px 18px;
+    font-size: 0.88rem;
+  }
+}
